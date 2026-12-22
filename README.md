@@ -17,7 +17,7 @@ It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a 
 
 ## Desktop and phone
 
-The game picks its layout from the device. Desktops play on a wide field with six or seven units per row. Phones play upright on a field shaped to the screen, with two larger units per row and all the buttons under the thumb. Tablets follow the way they are held. Add `#phone` or `#desktop` to the address to preview either layout.
+The game picks its layout from the device. Desktops play on a wide field with six or seven units per row. Phones play upright on a field shaped to the screen, with two larger units per row and all the buttons under the thumb. Enemies also shoot less there, because a narrow field leaves less room to dodge. Tablets follow the way they are held. Add `#phone` or `#desktop` to the address to preview either layout.
 
 ## How it plays
 

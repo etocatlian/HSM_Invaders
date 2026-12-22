@@ -51,11 +51,12 @@ let W = 960, H = 600, scale = 1, backdrop = null;
 
 // Desktops play on a wide field, phones on a tall one with bigger, fewer units. Tablets follow
 // the way they are held. Adding #phone or #desktop to the address previews either layout.
-// zeroize is the number of kills that charge the blast.
+// zeroize is the number of kills that charge the blast. calm marks a field too narrow to dodge full
+// fire: the fleet shoots less there, and the rack drops one or two cards with a gap to slip through.
 const LAYOUTS = {
   desktop: { cols: () => (W >= 940 ? 7 : 6), pitch: 120, zeroize: 18, field: a => [Math.round(clamp(600 * a, 800, 1200)), 600] },
   tablet: { cols: () => 4, pitch: 114, zeroize: 14, field: a => [540, Math.round(clamp(540 / a, 700, 900))] },
-  phone: { cols: () => 2, pitch: 0, unit: 1.2, zeroize: 10, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
+  phone: { cols: () => 2, pitch: 0, unit: 1.2, zeroize: 10, calm: 0.6, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
 };
 let layout = LAYOUTS.desktop;
 
@@ -264,7 +265,7 @@ function moveGroup(dt) {
   if (breached) { g.y = top; say('Rack breach'); hurt(true); }
   const rank = state.enemies.filter(e => e.mode === 'rank');
   if (!rank.length) return;
-  if (Math.random() < dt * lv.fire * (0.55 + state.wave * 0.12)) {
+  if (Math.random() < dt * lv.fire * (layout.calm || 1) * (0.55 + state.wave * 0.12)) {
     const e = rank[Math.floor(Math.random() * rank.length)];
     attack(e);
   }
@@ -281,10 +282,15 @@ function moveBoss(b, dt) {
   b.y += (120 + Math.sin(b.t * 1.1) * 22 - b.y) * Math.min(1, dt * 1.6);
   b.x = W / 2 + Math.sin(b.t * 0.7) * (W / 2 - b.w / 2 - 16);
   if ((b.fire -= dt) > 0) return;
-  const rage = 1 - b.hp / b.max;
-  b.fire = (1.5 - rage * 0.7) / LEVELS[state.level].fire;
-  const fan = 3 + Math.floor(rage * 3) + Math.floor(state.wave / 10);
-  for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * 85, 215 * LEVELS[state.level].pace);
+  const rage = 1 - b.hp / b.max, lv = LEVELS[state.level];
+  b.fire = (1.5 - rage * 0.7) / lv.fire;
+  let fan = 3 + Math.floor(rage * 3) + Math.floor(state.wave / 10), spread = 85;
+  if (layout.calm) {
+    b.fire = (1.7 - rage * 0.4) / Math.sqrt(lv.fire);
+    fan = rage > 0.5 ? 2 : 1;
+    spread = 130;
+  }
+  for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * spread, 215 * lv.pace);
 }
 
 function moveMarvell(dt) {

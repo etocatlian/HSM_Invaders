@@ -31,7 +31,7 @@ The game picks its layout from the device. Desktops play on a wide field with si
 - Destroying units charges Zeroize, which clears every projectile, destroys every unit on screen and damages a full rack.
 - The Utimaco Marketing Distortion Field is a force field you turn on and off. It destroys every projectile and diving unit that touches it. Full power lasts 8 seconds, and it recharges in 18 seconds while off.
 - Pickups: Multi-tenant (triple shot), High TPS (rapid fire), PQC shield (absorbs one hit) and Spare cHSMs (gives back up to 3 lost ones, never above 31).
-- In every wave but the full racks, a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. It takes 3 hits and pays 1,000 points. It takes about 7 seconds to cross on any screen.
+- In every wave but the full racks, a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. It takes 3 hits and pays 1,000 points. It takes about 7 seconds to cross on any screen, and comes back until you shoot it down. The wave doesn't end before that. It bursts into many small pieces when it goes.
 - Every fifth wave is a full rack. Its units go dark as you damage it, and beating it restores a cHSM.
 
 The nShields, Lunas and the Marvell card keep an eye on you: their eyes and eyebrows turn to where you are.

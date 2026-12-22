@@ -320,13 +320,23 @@ function withName(text) {
   return state.name ? text.replace(/!$/, () => `, ${state.name}!`) : text;
 }
 // The two switches on the start page: the friendly u.trust after each wave, and its voice.
-const greeting = { hsm: true, voice: true, music: true };
+const greeting = { hsm: true, voice: true };
 function setGreeting(key, on) {
   greeting[key] = on;
   save(`hsm-invaders-${key}`, on ? 'on' : 'off');
   $('hsm').setAttribute('aria-pressed', greeting.hsm);
   $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
-  $('music').setAttribute('aria-pressed', greeting.music);
+}
+// The music button steps through these. New players start with Neon Relay.
+const SONGS = { off: 'off', keys: 'Midnight Keys', neon: 'Neon Relay' };
+let song = 'neon';
+function setSong(key) {
+  song = key;
+  save('hsm-invaders-music', key);
+  const button = $('music'), label = `Music: ${SONGS[key]}`;
+  button.dataset.song = key;
+  button.setAttribute('aria-label', label);
+  button.title = label;
 }
 function setName(value) {
   state.name = value.replace(/\s+/g, ' ').trim();
@@ -1750,15 +1760,15 @@ function speak(cheer) {
 // The home page, the game and the high scores each have their own version of the tune. A pause is silent.
 let music = null;
 const TUNES = { title: 'home', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
-// Drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
+// The full drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
 const musicFeel = () => (state.mode === 'play'
   ? { drums: !!state.boss || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
   : { drums: scoresOpen(), quick: 1 });
 function updateMusic() {
-  const tune = soundOn && greeting.music && audio?.state === 'running' ? TUNES[state.mode] : undefined;
-  if (music?.name !== tune) {
+  const tune = soundOn && song !== 'off' && audio?.state === 'running' ? TUNES[state.mode] : undefined;
+  if (music?.name !== tune || (music && music.theme !== song)) {
     music?.stop();
-    music = tune ? playMusic(audio, output, tune, musicFeel) : null;
+    music = tune ? playMusic(audio, output, song, tune, musicFeel) : null;
   }
   music?.tick();
 }
@@ -1826,11 +1836,15 @@ $('new').addEventListener('click', startGame);
 $('guide').addEventListener('click', openGuide);
 $('name').addEventListener('input', e => setName(e.target.value));
 // The voice keeps its own setting while the u.trust is off. Choosing the voice then brings both back.
-for (const key of ['hsm', 'music']) $(key).addEventListener('click', () => setGreeting(key, !greeting[key]));
+$('hsm').addEventListener('click', () => setGreeting('hsm', !greeting.hsm));
 $('voice').addEventListener('click', () => {
   const on = !(greeting.hsm && greeting.voice);
   if (on) setGreeting('hsm', true);
   setGreeting('voice', on);
+});
+$('music').addEventListener('click', () => {
+  const songs = Object.keys(SONGS);
+  setSong(songs[(songs.indexOf(song) + 1) % songs.length]);
 });
 $('top').addEventListener('click', () => {
   showScores(loadScores());
@@ -1891,6 +1905,9 @@ setLevel(load('hsm-invaders-level'));
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
 for (const key of Object.keys(greeting)) setGreeting(key, load(`hsm-invaders-${key}`) !== 'off');
+// Earlier versions saved 'on', from before there was a choice.
+const savedSong = load('hsm-invaders-music');
+setSong(savedSong in SONGS ? savedSong : 'neon');
 fit(true);
 showTitle();
 checkTurn();

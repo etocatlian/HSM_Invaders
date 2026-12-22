@@ -1,5 +1,6 @@
 'use strict';
-// The music: one original 8-bit style theme, played by the browser from the notes below. No audio files.
+// The music, played by the browser from notes. No audio files. This is the first theme, Midnight Keys, in 8-bit style.
+// The second one, Neon Relay, is in neon.js.
 // Tune: eight steps a bar. '.' is a rest, '-' holds the note before it. '|' only marks the bars.
 const THEME = {
   bpm: 116, swing: 0.16,
@@ -13,11 +14,11 @@ const THEME = {
 const ARRANGEMENTS = {
   game: { speed: 1, lead: 0.022, duty: 0.25, bass: 0.05, arp: 0.0075, harmony: 0, echo: 0.2, up: 0, len: 0.8 },
   home: { speed: 0.76, lead: 0.02, duty: 0.5, bass: 0.034, arp: 0.009, harmony: 0, echo: 0.45, up: -12, len: 1.5, slow: true },
-  scores: { speed: 1.06, lead: 0.02, duty: 0.25, bass: 0.052, arp: 0.007, harmony: 0.011, echo: 0.25, up: 2, len: 0.7, walk: true, fanfare: true },
+  scores: { speed: 1.06, lead: 0.02, duty: 0.25, bass: 0.052, arp: 0.007, harmony: 0.011, echo: 0.25, up: 2, len: 0.7, walk: true, intro: true },
 };
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const midi = n => NOTE[n[0]] + (n[1] === '#' ? 1 : 0) + 12 * (Number(n.at(-1)) + 1);
-const chordTones = name => { const r = NOTE[name[0]]; return [r, r + (name.endsWith('m') ? 3 : 4), r + 7]; };
+const chordTones = name => { const r = NOTE[name[0]] + (name[1] === '#' ? 1 : 0); return [r, r + (name.endsWith('m') ? 3 : 4), r + 7]; };
 const stepTime = (a, quick) => 60 / (THEME.bpm * a.speed * quick) / 2;
 
 // Notes are [part, start, seconds, midi note, loudness], with start counted from the start of the bar.
@@ -64,7 +65,7 @@ function playBar(bar, a, { drums, quick }) {
 }
 
 // The instruments. Everything goes through a soft filter so it stays behind the game's own sounds.
-function makeBand(audio, output, echo) {
+function makeBand(audio, output, { echo }) {
   const mix = audio.createGain(), soft = audio.createBiquadFilter();
   soft.type = 'lowpass'; soft.frequency.value = 4800;
   soft.connect(mix).connect(output); // the last stop, so a fade or a quieter moment covers the echo too
@@ -120,23 +121,28 @@ function makeBand(audio, output, echo) {
   };
 }
 
-// Plays one arrangement until stop(). feel() is asked before every bar: { drums, quick }.
+// What each theme needs to play. intro is the opening of the high score screen.
+const THEMES = {
+  keys: { arrangements: ARRANGEMENTS, bars: THEME.chords.length, intro: fanfare, bar: playBar, band: makeBand },
+};
+
+// Plays one arrangement of a theme until stop(). feel() is asked before every bar: { drums, quick }.
 const MUSIC_VOLUME = 0.45, UNDER_VOICE = 0.12;
-function playMusic(audio, output, name, feel) {
-  const a = ARRANGEMENTS[name], band = makeBand(audio, output, a.echo), level = band.mix.gain;
-  let queue = [], bar = a.fanfare ? -1 : 0, next = audio.currentTime + 0.12;
+function playMusic(audio, output, theme, name, feel) {
+  const { arrangements, bars, ...play } = THEMES[theme], a = arrangements[name], band = play.band(audio, output, a), level = band.mix.gain;
+  let queue = [], bar = a.intro ? -1 : 0, next = audio.currentTime + 0.12;
   level.value = MUSIC_VOLUME;
   return {
-    name,
+    theme, name,
     // Called on every frame. Notes are handed over just ahead of time, so nothing piles up while the page sleeps.
     tick() {
       const now = audio.currentTime;
       if (now > next + 0.5) { next = now + 0.05; queue = []; } // back from a long break
       if (next < now + 0.3) {
-        const { notes, length } = bar < 0 ? fanfare(a) : playBar(bar, a, feel());
+        const { notes, length } = bar < 0 ? play.intro(a) : play.bar(bar, a, feel());
         for (const n of notes) queue.push([next + n[1], n]);
         next += length;
-        bar = (bar + 1) % THEME.chords.length;
+        bar = (bar + 1) % bars;
       }
       while (queue.length && queue[0][0] < now + 0.2) {
         const [t, n] = queue.shift();

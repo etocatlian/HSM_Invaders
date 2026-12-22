@@ -133,8 +133,10 @@ canvas {
 #hsm, #voice, #music { flex: none; width: 62px; min-height: 46px; padding: 0; background: #fff; box-shadow: inset 0 0 0 2px #9db8c9; }
 #hsm svg, #voice svg, #music svg { display: block; width: auto; height: 26px; margin: auto; filter: grayscale(1); opacity: .4; }
 @media (hover: hover) { #hsm:hover, #voice:hover, #music:hover { background: #eef5fa; } }
-#hsm[aria-pressed=true], #voice[aria-pressed=true], #music[aria-pressed=true] { background: #cfe4f6; box-shadow: inset 0 0 0 3px var(--blue); }
-#hsm[aria-pressed=true] svg, #voice[aria-pressed=true] svg, #music[aria-pressed=true] svg { filter: none; opacity: 1; }
+#hsm[aria-pressed=true], #voice[aria-pressed=true], #music:not([data-song=off]) { background: #cfe4f6; box-shadow: inset 0 0 0 3px var(--blue); }
+#hsm[aria-pressed=true] svg, #voice[aria-pressed=true] svg, #music:not([data-song=off]) svg { filter: none; opacity: 1; }
+#music:not([data-song=off]) .off, #music:not([data-song=keys]) .keys, #music:not([data-song=neon]) .neon { display: none; }
+#hsm svg { max-width: 82%; }
 #start { display: flex; gap: 12px; }
 #new { min-height: 56px; padding: 0 28px; background: #0f3763; font-size: 20px; }
 #new:hover { background: #123f77; }

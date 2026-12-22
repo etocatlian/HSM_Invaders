@@ -16,25 +16,22 @@ const CHSMS = 31;           // lives, shown as three diamonds worth 11, 10 and 1
 const diamonds = n => [n / 11, (n - 11) / 10, (n - 21) / 10].map(f => clamp(f, 0, 1));
 
 // pace: enemy speed. fire: how often they shoot. dive: how often they dive.
-// tough: waves of extra toughness, added to the usual climb.
 const LEVELS = {
-  easy: { pace: 0.75, fire: 0.6, dive: 0.4, tough: -2 },
-  medium: { pace: 1, fire: 1, dive: 1, tough: 0 },
-  hard: { pace: 1.4, fire: 2.2, dive: 2.5, tough: 4 },
+  easy: { pace: 0.75, fire: 0.6, dive: 0.4 },
+  medium: { pace: 1, fire: 1, dive: 1 },
+  hard: { pace: 1.4, fire: 2.2, dive: 2.5 },
 };
 const BOSS_EVERY = 5;
 
-// Units take one to three hits. The screen colour shows how many are left.
-const POINTS = [50, 100, 200];
-const SCREENS = ['#d9f0e4', '#ffc24d', '#ff7a5c'];
+// Each face matches its maker's main colour. The Luna's blue is a touch lighter so the frown stands out.
 const MAKERS = {
-  nshield: { spark: '#8d979e' },
-  luna: { spark: '#2443c4' },
+  nshield: { hits: 1, points: 50, face: '#d9f0e4', spark: '#8d979e' },
+  luna: { hits: 2, points: 100, face: '#4a6ef5', spark: '#2443c4' },
 };
 
 // The Marvell card crosses above the fleet from right to left. The crossing takes the same time
-// on every screen, so it glides slower on a narrow phone. It pays 10 times the wave's best unit.
-const MARVELL = { crossing: 7, first: [5, 11], again: [14, 24], bonus: 10, spark: '#e8855c' };
+// on every screen, so it glides slower on a narrow phone. It pays 10 times as much as a Luna.
+const MARVELL = { crossing: 7, first: [5, 11], again: [14, 24], hits: 3, face: '#e8855c', points: 10 * MAKERS.luna.points, spark: '#e8855c' };
 
 // The Utimaco Marketing Distortion Field: seconds of full power, and seconds to recharge.
 const FIELD = { drain: 8, refill: 18, rx: 94, ry: 80 };
@@ -51,11 +48,12 @@ let W = 960, H = 600, scale = 1, backdrop = null;
 
 // Desktops play on a wide field, phones on a tall one with bigger, fewer units. Tablets follow
 // the way they are held. Adding #phone or #desktop to the address previews either layout.
-// zeroize is the number of kills that charge the blast.
+// zeroize is the number of kills that charge the blast. calm marks a field too narrow to dodge full
+// fire: the fleet shoots less there, and the rack drops one or two cards with a gap to slip through.
 const LAYOUTS = {
   desktop: { cols: () => (W >= 940 ? 7 : 6), pitch: 120, zeroize: 18, field: a => [Math.round(clamp(600 * a, 800, 1200)), 600] },
   tablet: { cols: () => 4, pitch: 114, zeroize: 14, field: a => [540, Math.round(clamp(540 / a, 700, 900))] },
-  phone: { cols: () => 2, pitch: 0, unit: 1.2, zeroize: 10, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
+  phone: { cols: () => 2, pitch: 0, unit: 1.2, zeroize: 10, calm: 0.6, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
 };
 let layout = LAYOUTS.desktop;
 
@@ -97,7 +95,7 @@ function setLevel(name) {
 
 function resetWorld() {
   Object.assign(state, {
-    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, marvell: null, marvellIn: 0, topPoints: 50,
+    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
     player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, tenant: 0, tps: 0 },
     field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
@@ -133,16 +131,14 @@ function startWave(n) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     if (!paired && !f.has(c, r, mid)) continue;
     const [gap, shift] = paired ? f.pair(r) : [pitch, f.rows === 3 && r % 2 && W >= 900 ? 20 : 0];
-    const tough = Math.floor((n - 1 + LEVELS[state.level].tough) / 2) - r;
-    const hp = clamp(tough, 0, 2) + 1;
+    const maker = (r + n) % 2 ? 'nshield' : 'luna';
     state.enemies.push({
-      maker: (r + n) % 2 ? 'nshield' : 'luna', hp, max: hp, w: 104 * size, h: 30 * size, scale: size,
+      maker, hp: MAKERS[maker].hits, w: 104 * size, h: 30 * size, scale: size,
       hx: (c - mid) * gap + shift, hy: r * 44 * size,
       x: 0, y: -100, mode: 'rank', t: rand(0, 9), flash: 0,
     });
   }
   const reach = Math.max(...state.enemies.map(e => Math.abs(e.hx))) + 52 * size;
-  state.topPoints = Math.max(...state.enemies.map(e => POINTS[e.max - 1]));
   state.marvellIn = rand(...MARVELL.first);
   state.group = { x: W / 2, y: -rows * 44 * size, phase: 0, amp: Math.max(16, W / 2 - reach - 14), total: state.enemies.length };
   p.safe = Math.max(p.safe, 1);
@@ -180,6 +176,7 @@ function update(dt) {
   moveGroup(dt);
   if (state.boss) moveBoss(state.boss, dt);
   if (state.mode === 'play') moveMarvell(dt);
+  if (state.cheer) updateCheer(state.cheer, dt);
   moveShots(dt);
   moveCards(p, dt);
   movePickups(p, dt);
@@ -198,15 +195,41 @@ function update(dt) {
   }
   if (!state.enemies.length && !state.boss) {
     if (!state.nextWave) {
-      state.nextWave = 1.6;
+      state.nextWave = CHEER_TIME;
       addScore(100 * state.wave);
-      say('Wave cleared');
+      state.cards = [];
+      state.cheer = { ...nextCheer(), t: 0, mood: nextMood() };
+      state.cheer.track = silentTrack(state.cheer.text);
+      loadVoice(state.cheer);
       sfx('clear');
     } else if ((state.nextWave -= dt) <= 0) {
       state.nextWave = 0;
+      state.cheer = null;
       startWave(state.wave + 1);
     }
   }
+}
+
+// The u.trust that congratulates the player between waves. Every message is used once before any repeats.
+const CHEER_TIME = 3.4;
+let cheerBag = [];
+function nextCheer() {
+  if (!cheerBag.length) cheerBag = CHEERS.map((_, i) => i).sort(() => Math.random() - 0.5);
+  const [text, clip] = CHEERS[cheerBag.pop()];
+  return { text: withName(text), clip };
+}
+// "Well done!" becomes "Well done, Alex!" once a name is entered on the start page.
+function withName(text) {
+  return state.name ? text.replace(/!$/, () => `, ${state.name}!`) : text;
+}
+function setName(value) {
+  state.name = value.replace(/\s+/g, ' ').trim();
+  save('hsm-invaders-name', state.name);
+}
+function updateCheer(c, dt) {
+  const before = c.t;
+  c.t += dt;
+  if (before < SPEAK_AT && c.t >= SPEAK_AT) { speak(c); $('live').textContent = c.text; }
 }
 
 function autopilot(p) {
@@ -245,17 +268,23 @@ function moveGroup(dt) {
   for (const e of state.enemies) {
     e.t += dt; e.flash -= dt;
     const hx = g.x + e.hx, hy = g.y + e.hy + Math.sin(e.t * 2) * 3;
-    if (e.mode === 'rank') { e.x = hx; e.y = hy; if (hy > H - 105) breached = true; }
+    // The fleet keeps sinking while a unit is away, so its place in the ranks counts, not where it is.
+    if (e.mode !== 'dive' && hy > H - 105) breached = true;
+    if (e.mode === 'rank') { e.x = hx; e.y = hy; }
     else if (e.mode === 'dive') {
       e.y += (170 + state.wave * 8) * lv.pace * dt;
       e.x += clamp(p.x - e.x, -110, 110) * dt * 0.9 + Math.sin(e.t * 5) * 90 * dt;
       e.x = clamp(e.x, e.w / 2, W - e.w / 2);
       if (state.field && inField(e)) { damage(e, 9); buzz(e.x, e.y); }
       else if (hits(e, p)) { damage(e, 9); hurt(); }
-      if (e.y > H + 30) { e.mode = 'return'; e.y = -40; }
+      if (e.y > H + 30) { e.mode = 'return'; e.back = 0; e.fromX = e.x; }
     } else {
-      e.x += (hx - e.x) * Math.min(1, dt * 3); e.y += (hy - e.y) * Math.min(1, dt * 3);
-      if (Math.abs(e.y - hy) < 3 && Math.abs(e.x - hx) < 6) e.mode = 'rank';
+      // Glide home on a fixed timer: the place is moving, so chasing it might never catch up.
+      e.back = Math.min(1, e.back + dt / 1.2);
+      const k = e.back * e.back * (3 - 2 * e.back);
+      e.x = e.fromX + (hx - e.fromX) * k;
+      e.y = -40 + (hy + 40) * k;
+      if (e.back === 1) e.mode = 'rank';
     }
   }
   state.enemies = state.enemies.filter(e => e.hp > 0);
@@ -264,7 +293,7 @@ function moveGroup(dt) {
   if (breached) { g.y = top; say('Rack breach'); hurt(true); }
   const rank = state.enemies.filter(e => e.mode === 'rank');
   if (!rank.length) return;
-  if (Math.random() < dt * lv.fire * (0.55 + state.wave * 0.12)) {
+  if (Math.random() < dt * lv.fire * (layout.calm || 1) * (0.55 + state.wave * 0.12)) {
     const e = rank[Math.floor(Math.random() * rank.length)];
     attack(e);
   }
@@ -281,31 +310,39 @@ function moveBoss(b, dt) {
   b.y += (120 + Math.sin(b.t * 1.1) * 22 - b.y) * Math.min(1, dt * 1.6);
   b.x = W / 2 + Math.sin(b.t * 0.7) * (W / 2 - b.w / 2 - 16);
   if ((b.fire -= dt) > 0) return;
-  const rage = 1 - b.hp / b.max;
-  b.fire = (1.5 - rage * 0.7) / LEVELS[state.level].fire;
-  const fan = 3 + Math.floor(rage * 3) + Math.floor(state.wave / 10);
-  for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * 85, 215 * LEVELS[state.level].pace);
+  const rage = 1 - b.hp / b.max, lv = LEVELS[state.level];
+  b.fire = (1.5 - rage * 0.7) / lv.fire;
+  let fan = 3 + Math.floor(rage * 3) + Math.floor(state.wave / 10), spread = 85;
+  if (layout.calm) {
+    b.fire = (1.7 - rage * 0.4) / Math.sqrt(lv.fire);
+    fan = rage > 0.5 ? 2 : 1;
+    spread = 130;
+  }
+  for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * spread, 215 * lv.pace);
 }
 
 function moveMarvell(dt) {
   const m = state.marvell;
   if (!m) {
     if (!state.enemies.length || (state.marvellIn -= dt) > 0) return;
-    state.marvell = { x: W + 70, y: 36, w: 128, h: 42, fire: 0.9 };
+    state.marvell = { x: W + 70, y: 36, w: 128, h: 42, fire: 0.9, hp: MARVELL.hits, t: 0, flash: 0 };
     sfx('glide');
     return;
   }
+  m.flash -= dt; m.t += dt;
   m.x -= (W + 140) / MARVELL.crossing * dt;
   if (m.x < -70) { state.marvell = null; state.marvellIn = rand(...MARVELL.again); return; }
   const lv = LEVELS[state.level];
-  if ((m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
+  if (!state.enemies.length || (m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
   m.fire = 1.3;
   state.cards.push({ kind: 'chip', x: m.x, y: m.y + 26, vx: rand(-45, 45), vy: (190 + state.wave * 8) * lv.pace, w: 17, h: 17, a: 0, va: 2 });
   sfx('card');
 }
 
-function hitMarvell() {
-  const m = state.marvell, points = state.topPoints * MARVELL.bonus;
+function hitMarvell(n) {
+  const m = state.marvell, points = MARVELL.points;
+  m.hp -= n; m.flash = 0.1;
+  if (m.hp > 0) { burst(m.x, m.y, 4, '#fff'); sfx('hit'); return; }
   state.marvell = null;
   state.marvellIn = rand(...MARVELL.again);
   burst(m.x - 30, m.y, 14, MARVELL.spark);
@@ -358,7 +395,7 @@ function moveShots(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt;
     const e = state.enemies.find(t => t.hp > 0 && hits(s, t));
     if (e) { s.gone = true; damage(e, 1); continue; }
-    if (state.marvell && hits(s, state.marvell)) { s.gone = true; hitMarvell(); continue; }
+    if (state.marvell && hits(s, state.marvell)) { s.gone = true; hitMarvell(1); continue; }
     const b = state.boss;
     if (b && hits(s, b)) { s.gone = true; hitBoss(b, 1, s.x, s.y); }
   }
@@ -373,7 +410,7 @@ function damage(e, n) {
   sfx('break');
   if (state.mode !== 'play') return;
   state.charge = Math.min(layout.zeroize, state.charge + 1);
-  const points = POINTS[e.max - 1] * (e.mode === 'dive' ? 2 : 1);
+  const points = MAKERS[e.maker].points * (e.mode === 'dive' ? 2 : 1);
   addScore(points);
   state.floats.push({ x: e.x, y: e.y, text: `+${points}`, life: 0.8 });
   state.sinceDrop++;
@@ -446,7 +483,7 @@ function zeroize() {
   sfx('zeroize');
   for (const e of state.enemies) if (e.y > 0) damage(e, 2);
   state.enemies = state.enemies.filter(e => e.hp > 0);
-  if (state.marvell) hitMarvell();
+  if (state.marvell) hitMarvell(MARVELL.hits);
   if (state.boss) hitBoss(state.boss, 10, state.boss.x, state.boss.y);
   state.charge = 0; // the blast does not recharge itself
 }
@@ -535,19 +572,21 @@ function drawName(c, text, x, size) {
   c.fillText(text, x, 16);
 }
 
-function drawFace(c, e, x, y, w, h) {
-  box(c, x, y, w, h, 1.5, e.off ? '#14161a' : SCREENS[clamp(e.hp, 1, 3) - 1]);
+function drawFace(c, e, x, y, w, h, { face } = MAKERS[e.maker]) {
+  box(c, x, y, w, h, 1.5, e.off ? '#14161a' : face);
   if (e.off) return;
   const blink = !calm && e.t % 4 < 0.14;
-  const look = clamp((state.player.x - e.x) / 160, -1, 1) * 1.5;
+  const look = Math.round(clamp((state.player.x - e.x) / 150, -1, 1)); // the player is down left, below or down right
   const mid = x + w / 2;
   c.fillStyle = '#1c1f26';
   for (const lean of [1, -1]) {
-    const ex = mid - lean * 5;
-    c.fillRect(ex - 2 + look, y + (blink ? 9 : 7), 4, blink ? 1.4 : 5.5);
+    const ex = mid - lean * 5 + look * 2.4;
+    c.fillRect(ex - 2, y + (blink ? 10.4 : 8.4), 4, blink ? 1.4 : 5.5);
+    // The brows lean the same way, and the one on that side presses down harder.
+    const bx = ex - look * 1.1, by = y + 5.2 - look * lean * 1.1, tip = lean * (1.8 - look * lean * 0.5);
     c.beginPath();
-    c.moveTo(ex - 4, y + 4.5 - lean * 1.8); c.lineTo(ex + 4, y + 4.5 + lean * 1.8);
-    c.lineTo(ex + 4, y + 6.5 + lean * 1.8); c.lineTo(ex - 4, y + 6.5 - lean * 1.8);
+    c.moveTo(bx - 4, by - tip); c.lineTo(bx + 4, by + tip);
+    c.lineTo(bx + 4, by + 2 + tip); c.lineTo(bx - 4, by + 2 - tip);
     c.fill();
   }
 }
@@ -601,10 +640,9 @@ function drawBoss(c, b) {
 }
 
 // Marvell: a PCIe card seen from above. Steel bracket leading, copper finned heatsink, gold edge contacts.
-function drawMarvell(c, { x, y }) {
+function drawMarvell(c, m) {
   c.save();
-  c.translate(x, y);
-  c.translate(-68, -20);
+  c.translate(m.x - 68, m.y - 20);
   box(c, 8, 3, 126, 31, 1.5, '#1d6b45');
   box(c, 34, 33, 13, 6, 0.8, '#1d6b45'); box(c, 50, 33, 40, 6, 0.8, '#1d6b45');
   for (let i = 0; i < 4; i++) box(c, 35.2 + i * 3, 34, 1.9, 5, 0.3, '#f2c14b');
@@ -615,12 +653,14 @@ function drawMarvell(c, { x, y }) {
   box(c, 24, 1, 108, 31, 1.5, '#b4532f');
   for (let i = 0; i < 8; i++) { box(c, 24, 2 + i * 3.8, 108, 2.4, 0.5, '#e8855c'); box(c, 24, 2 + i * 3.8, 108, 0.8, 0.3, '#ffb491'); }
   for (const [a, b] of [[29, 6], [127, 6], [29, 27], [127, 27]]) disc(c, a, b, 1.8, '#5b2714');
-  box(c, 37, 7, 82, 19, 2, '#23272b');
+  box(c, 35, 6, 86, 21, 2, '#23272b');
+  drawFace(c, m, 38, 8.5, 21, 16, MARVELL);
   c.fillStyle = '#fff';
-  c.font = '800 16px Saira, sans-serif';
+  c.font = '800 15px Saira, sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText('Marvell', 78, 17.5);
+  c.fillText('Marvell', 90, 17.5);
+  if (m.flash > 0) { c.globalAlpha = 0.6; box(c, 8, 1, 126, 33, 2, '#fff'); }
   c.restore();
 }
 
@@ -696,6 +736,228 @@ function drawPickup(c, k) {
   if (k.kind === 'pqc') { diamond(c, k.x, k.y, 9, 9, '#fff'); diamond(c, k.x, k.y, 5.5, 5.5, color); }
 }
 
+// The congratulating u.trust: a close-up with its display as the face, and a speech bubble.
+// The mouth, bounce and sparkles follow the loudness of the voice itself (see mouthTrack).
+const SPEAK_AT = 0.55;
+function drawCheer(c, { text, t, track, mood }) {
+  const said = t - SPEAK_AT, length = track.length / 60;
+  const { open, wide } = track[Math.floor(said * 60)] || { open: 0, wide: 0.6 };
+  const done = clamp((said - length) / 0.25, 0, 1); // the big grin once it has finished talking
+  const move = calm ? 0 : 1;
+  const z = Math.min(1.9, (W - 24) / 190);
+  const pop = clamp(t / 0.45, 0, 1);
+  c.save();
+  c.globalAlpha = pop * clamp((CHEER_TIME - t) / 0.4, 0, 1);
+  c.translate(W / 2, H * 0.46);
+  const glow = c.createRadialGradient(0, 20, 20, 0, 20, 190 * z);
+  glow.addColorStop(0, 'rgb(255 255 255 / .95)'); glow.addColorStop(1, 'rgb(255 255 255 / 0)');
+  c.fillStyle = glow;
+  c.fillRect(-W / 2, -H * 0.46, W, H);
+
+  // The bubble pops up as the first word is spoken.
+  c.save();
+  const top = -52 * z - 42, k = clamp((said + 0.05) / 0.22, 0, 1), spring = move ? k * (1 + 0.5 * Math.sin(k * Math.PI) * (1 - k)) : k;
+  c.translate(38 * z, top + 54); c.scale(spring, spring); c.translate(-38 * z, -top - 54);
+  c.font = `800 ${W < 700 ? 27 : 36}px Saira, sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const tw = Math.min(W - 60, c.measureText(text).width);
+  c.beginPath();
+  c.roundRect(-tw / 2 - 20, top - 30, tw + 40, 60, 14);
+  c.moveTo(46 * z, top + 26); c.lineTo(38 * z, top + 54); c.lineTo(18 * z, top + 26);
+  c.fillStyle = BLUE;
+  c.fill();
+  c.fillStyle = '#fff';
+  c.fillText(text, 0, top + 2, W - 60);
+  c.restore();
+
+  c.scale(z, z);
+  box(c, -84 + open * 5, 46, 168 - open * 10, 6, 3, 'rgb(16 32 44 / .18)');
+  // Sparkles fly out of the sides when it finishes.
+  if (move && done > 0) for (let i = 0; i < 10; i++) {
+    const q = clamp((said - length) / 0.8, 0, 1), side = i % 2 ? 1 : -1, a = (i / 10 - 0.5) * 1.5;
+    shape(c, mood.bits, side * (94 + Math.cos(a) * 34 * q), Math.sin(a) * 60 * q - 6, 9 * (1 - q * q), mood.bits === 'heart' ? '#ff6f9f' : i % 3 && mood.bits === 'diamond' ? BLUE : '#ffb91f', q * side);
+  }
+  // Every syllable gives the box a hop, a stretch and a tilt, and it does a happy wiggle at the end.
+  const wiggle = Math.sin(clamp((said - length) / 0.7, 0, 1) * Math.PI * 4) * (1 - clamp((said - length) / 0.7, 0, 1));
+  const [slide, tilt, hop] = said > 0 && said < length ? DANCES[mood.dance](said) : [0, 0, 0];
+  c.translate(move * slide, move * (-open * 7 - hop + Math.sin(t * 4) * 1.5));
+  c.translate(0, 38); c.scale(1 - move * open * 0.03, 1 + move * open * 0.08); c.translate(0, -38);
+  c.rotate(move * (tilt + wiggle * 0.06));
+  box(c, -92, -34, 184, 72, 6, '#14181c');
+  box(c, -92, -34, 184, 6, 4, '#59646d');
+  for (const x of [-88, 83]) box(c, x, -22, 5, 48, 2.5, '#8c98a1');
+  // The speaker grille lights up with the voice.
+  box(c, -77, -20, 66, 46, 4, '#2b3238');
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 11; j++) {
+    const near = 1 - Math.hypot(j - 5, (i - 3.5) * 1.3) / 7;
+    disc(c, -73 + j * 5.6 + (i % 2) * 2.6, -15 + i * 5.2, 1.5, open * 1.3 > 1 - near ? '#3465c4' : '#0b0d0f');
+  }
+  c.fillStyle = '#fff';
+  c.font = '800 18px Saira, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('u.trust', -44, 4);
+  box(c, -5, -24, 82, 54, 5, '#8c98a1');
+  box(c, -2, -21, 76, 48, 3, '#2f5cf0');
+  drawHappyFace(c, t, { open, wide, done, talking: said > 0 && said < length, said, mood });
+  c.restore();
+}
+
+// Every wave uses the next of these routines, so the same one never comes twice in a row.
+// talk: eyes while it speaks. end: eyes once it has finished. grin: the last mouth.
+// bits: what flies out at the end. dance: how the box moves with each syllable.
+const MOODS = [
+  { talk: 'shiny', end: 'wink', grin: 'open', bits: 'diamond', dance: 'tilt' },
+  { talk: 'heart', end: 'arc', grin: 'open', bits: 'heart', dance: 'sway' },
+  { talk: 'arc', end: 'squeeze', grin: 'tongue', bits: 'diamond', dance: 'hop' },
+  { talk: 'star', end: 'star', grin: 'open', bits: 'star', dance: 'nod' },
+  { talk: 'curious', end: 'arc', grin: 'cat', bits: 'heart', dance: 'lean' },
+  { talk: 'winks', end: 'shiny', grin: 'cat', bits: 'star', dance: 'tilt' },
+];
+let moodCount = Math.floor(Math.random() * MOODS.length);
+const nextMood = () => MOODS[moodCount++ % MOODS.length];
+
+const SHAPES = {
+  diamond: (c, r) => { c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); },
+  heart: (c, r) => { c.moveTo(0, r); c.bezierCurveTo(-r * 1.7, -r * 0.2, -r * 0.8, -r * 1.5, 0, -r * 0.45); c.bezierCurveTo(r * 0.8, -r * 1.5, r * 1.7, -r * 0.2, 0, r); },
+  star: (c, r) => { for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * 0.48 : r; c.lineTo(Math.cos(a) * q, Math.sin(a) * q); } },
+};
+function shape(c, kind, x, y, r, color, turn = 0) {
+  c.save();
+  c.translate(x, y); c.rotate(turn);
+  c.beginPath();
+  SHAPES[kind](c, r);
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+  c.restore();
+}
+
+// The box's own dance, as [sideways, tilt, extra hop], while it talks.
+const DANCES = {
+  tilt: s => [0, Math.sin(s * 6.5) * 0.045, 0],
+  sway: s => [Math.sin(s * 5) * 7, Math.sin(s * 5) * 0.03, 0],
+  hop: s => [0, 0, Math.abs(Math.sin(s * 7)) * 7],
+  nod: s => [0, 0, Math.sin(s * 9) * 3],
+  lean: s => [Math.sin(s * 2.4) * 4, Math.sin(s * 2.4) * 0.07, 0],
+};
+
+function drawEye(c, kind, x, y, side, { t, open }) {
+  const move = calm ? 0 : 1;
+  c.save();
+  c.translate(x, y);
+  c.lineWidth = 3.6;
+  const beat = 1 + open * 0.16;
+  if (kind === 'shiny' || kind === 'curious') {
+    const wide = kind === 'curious';
+    c.scale((wide ? 1.12 : 1) + open * 0.08, (wide ? 1.12 : 1) + open * 0.14);
+    disc(c, 0, 0, 8, '#fff');
+    const lookX = move * (wide ? Math.cos(t * 4.2) * 2.6 : Math.sin(t * 3.1) * 1.8), lookY = move * (wide ? Math.sin(t * 4.2) * 2 : -open * 1.2);
+    diamond(c, lookX, lookY, 5.4, 6, '#10204f');
+    disc(c, lookX + 1.8, lookY - 2, 1.7, '#fff');
+  } else if (kind === 'heart') {
+    c.scale(beat, beat);
+    shape(c, 'heart', 0, 0, 8.5, '#ff7fae');
+    disc(c, -3, -3, 1.6, '#fff');
+  } else if (kind === 'star') {
+    c.scale(beat, beat);
+    shape(c, 'star', 0, 0, 10, '#ffd24d', move * Math.sin(t * 5) * 0.35);
+    disc(c, -1.5, -2, 1.5, '#fff');
+  } else {
+    c.beginPath();
+    if (kind === 'arc') c.arc(0, 3, 7, Math.PI * 1.1, Math.PI * 1.9);
+    else if (kind === 'squeeze') { c.moveTo(-side * 5, -5); c.lineTo(side * 5, 0); c.lineTo(-side * 5, 5); } // > <
+    else { c.moveTo(-6, 1); c.lineTo(6, 1); }
+    c.stroke();
+  }
+  c.restore();
+}
+
+function drawHappyFace(c, t, { open, wide, done, talking, said, mood }) {
+  const move = calm ? 0 : 1;
+  const blink = move && !done && (t % 0.95) < 0.11 && t > 0.3;
+  const lift = -move * open * 2.5;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = '#fff';
+  [18, 54].forEach((x, i) => {
+    const y = -5 + lift, side = i ? -1 : 1;
+    let kind = done > 0.4 ? mood.end : mood.talk;
+    if (kind === 'wink') kind = i === 1 && t % 0.9 < 0.45 ? 'shut' : 'arc';
+    if (kind === 'winks') kind = talking && Math.floor(said * 2.6) % 2 === i ? 'arc' : 'shiny'; // left, right, left
+    if (blink && (kind === 'shiny' || kind === 'curious')) kind = 'shut';
+    drawEye(c, kind, x, y, side, { t, open });
+    const alpha = c.globalAlpha;
+    c.globalAlpha = alpha * (0.55 + 0.45 * Math.max(open, done));
+    c.beginPath();
+    c.ellipse(x + (i ? 11 : -11), 8 + lift, 4.6, 3, 0, 0, TAU);
+    c.fillStyle = '#ff9fc4';
+    c.fill();
+    c.globalAlpha = alpha;
+  });
+  if (done > 0.4 && mood.grin === 'cat') { // a little w-shaped smile
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(30.5, 9, 5.5, Math.PI * 0.95, 0, true);
+    c.arc(41.5, 9, 5.5, Math.PI, Math.PI * 0.05, true);
+    c.stroke();
+    return;
+  }
+  // The mouth: small and round for "oo", wide for "ee", and a big open grin at the end.
+  const gape = Math.max(open * 13, done * 11), half = done ? 9 + done * 4 : talking ? 5 + wide * 7 : 9;
+  const y = 8;
+  const mouth = new Path2D();
+  mouth.moveTo(36 - half, y);
+  mouth.quadraticCurveTo(36, y + (talking ? -open * 2 : 2.5) + (gape < 1 ? 4 : 0), 36 + half, y);
+  mouth.bezierCurveTo(36 + half * 0.9, y + 3 + gape * 1.25, 36 - half * 0.9, y + 3 + gape * 1.25, 36 - half, y);
+  mouth.closePath();
+  c.fillStyle = '#10204f';
+  c.fill(mouth);
+  if (gape > 3) {
+    c.save();
+    c.clip(mouth);
+    c.beginPath();
+    c.ellipse(36, y + 3 + gape, half * 0.65, gape * 0.42, 0, 0, TAU);
+    c.fillStyle = '#ff7fae';
+    c.fill();
+    c.restore();
+  }
+  c.lineWidth = 2.6;
+  c.stroke(mouth);
+  if (done > 0.4 && mood.grin === 'tongue') { // cheeky: the tongue sticks out over the lip
+    const wag = move * Math.sin(t * 9) * 1.2;
+    c.beginPath();
+    c.roundRect(32 + wag, y + 7, 10, 11, [2, 2, 5, 5]);
+    c.fillStyle = '#ff7fae';
+    c.fill();
+    c.lineWidth = 1.2;
+    c.strokeStyle = '#d9517f';
+    c.beginPath(); c.moveTo(37 + wag, y + 9); c.lineTo(37 + wag, y + 14); c.stroke();
+  }
+}
+
+// Turns a voice clip into mouth positions, 60 a second. open: loudness, 0 to 1.
+// wide: 0 for low, round sounds and 1 for bright, wide ones, judged by how often the wave crosses zero.
+function mouthTrack(samples, rate) {
+  const hop = rate / 60, raw = [];
+  for (let i = 0; i + hop < samples.length; i += hop) {
+    let sum = 0, turns = 0;
+    for (let j = Math.floor(i); j < i + hop; j++) { sum += samples[j] ** 2; if (samples[j] * samples[j + 1] < 0) turns++; }
+    raw.push({ level: Math.sqrt(sum / hop), wide: clamp((turns * 30 - 700) / 1500, 0, 1) });
+  }
+  const loud = Math.max(0.01, ...raw.map(r => r.level));
+  let open = 0, wide = 0.5;
+  return raw.map(r => {
+    const aim = clamp((r.level / loud - 0.12) * 1.45, 0, 1);
+    open += (aim - open) * (aim > open ? 0.6 : 0.42);
+    wide += (r.wide - wide) * 0.3;
+    return { open, wide };
+  });
+}
+// Until the clip is decoded, or if it can't be, the mouth still moves about once per syllable.
+const silentTrack = text => Array.from({ length: Math.round(text.length * 4.2) }, (_, i) => ({ open: Math.abs(Math.sin(i / 6)) * 0.9, wide: 0.5 + 0.5 * Math.sin(i / 11) }));
+
 // A bright cold aisle in one-point perspective, painted once per resize.
 function paintBackdrop() {
   const s = scale;
@@ -747,9 +1009,144 @@ function paintBackdrop() {
   backdrop = cv;
 }
 
+/* ---------- How to play: an arcade-style tour of the invaders, projectiles, bonuses and powers ---------- */
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const worth = d => `${plural(d.hits, 'hit')}, ${d.points.toLocaleString()} points`;
+const keyHint = key => (touchFirst ? '' : ` (${key})`);
+const GUIDE = {
+  shoot: [
+    { maker: 'nshield', name: 'nShield', facts: worth(MAKERS.nshield), note: 'Throws smart cards' },
+    { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), note: 'Drops keys aimed at you' },
+    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), note: 'Glides past, dropping chips' },
+  ],
+  avoid: [['card', 'Smart card'], ['key', 'Key'], ['chip', 'Chip']],
+  catch: [
+    ['tenant', `Three shots at once for ${PICKUPS.tenant.time} seconds`],
+    ['tps', `Rapid fire for ${PICKUPS.tps.time} seconds`],
+    ['pqc', 'Absorbs one hit'],
+  ],
+  use: [
+    [drawFieldIcon, `Utimaco Marketing Distortion Field${keyHint('F')}`, `Force field that destroys projectiles for ${FIELD.drain} seconds`],
+    [drawZeroizeIcon, `Zeroize${keyHint('Z')}`, 'Clears the screen. Destroy HSMs to charge it'],
+  ],
+};
+// Rows of the tour: phones stack the four parts, wide screens pair them in two columns.
+const GUIDE_TALL = { h: 720, title: 30, shoot: [0, 90, 62], avoid: [264, 299], catch: [366, 402, 47], use: [540, 578, 50], foot: 694 };
+const GUIDE_WIDE = { h: 600, title: 40, shoot: [100, 152, 72], avoid: [372, 424], catch: [100, 150, 60], use: [340, 394, 66], foot: 566 };
+
+function drawFieldIcon(c) {
+  c.scale(0.28, 0.28);
+  drawUtrust(c, 0, 0, state.player);
+  drawField(c, { x: 0, y: 0 });
+}
+function drawZeroizeIcon(c, t) {
+  c.strokeStyle = BLUE;
+  for (let i = 0; i < 3; i++) {
+    const k = ((calm ? 0 : t * 0.7) + i / 3) % 1, r = 5 + k * 20;
+    c.globalAlpha = 1 - k * 0.8;
+    c.lineWidth = 4 - k * 2.5;
+    c.beginPath();
+    c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0);
+    c.closePath();
+    c.stroke();
+  }
+}
+
+function drawGuide(c, t) {
+  const tall = W < 700, g = tall ? GUIDE_TALL : GUIDE_WIDE;
+  c.fillStyle = 'rgb(232 243 249 / .8)';
+  c.fillRect(0, 0, W, H);
+  // Short screens shrink the whole page. Taller ones only spread its rows.
+  const z = Math.min(1, H / g.h), spread = H / z / g.h, mid = W / 2 / z;
+  c.save();
+  c.scale(z, z);
+  const left = tall ? mid - 190 : mid - 395, right = tall ? left : mid + 5, half = 190;
+
+  const write = (text, x, y, size, weight = 800, color = '#10202c', align = 'left') => {
+    c.font = `${weight} ${size}px Saira, sans-serif`;
+    c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle';
+    c.fillText(text, x, y, align === 'left' ? 304 : 360);
+  };
+  // Runs paint(progress) from the given moment on, inside its own saved state.
+  const from = (start, length, paint) => {
+    if (t < start) return;
+    c.save();
+    paint(1 - (1 - clamp((t - start) / length, 0, 1)) ** 3);
+    c.restore();
+  };
+  const fade = (start, paint) => from(start, 0.35, k => { c.globalAlpha = k; paint(); });
+  const heading = (start, text, x, y, color) => fade(start, () => write(text, x + half, y * spread, 25, 800, color, 'center'));
+
+  write('How to play', mid, g.title * spread, tall ? 34 : 44, 800, '#10202c', 'center');
+
+  if (!tall) heading(0.2, 'Shoot', left, g.shoot[0], '#10202c');
+  GUIDE.shoot.forEach((who, i) => {
+    const start = 0.4 + i * 1.3, y = (g.shoot[1] + i * g.shoot[2]) * spread, tx = left + 158;
+    from(start, 0.9, k => {
+      const x = left + 72 + (1 - k) * (W / z - left + 60);
+      if (k < 0.98) for (let n = 1; n < 6; n++) {
+        c.globalAlpha = 0.35 - n * 0.055;
+        diamond(c, x + 70 + n * 24, y, 8 - n, 8 - n, (MAKERS[who.maker] || MARVELL).spark);
+      }
+      c.globalAlpha = 1;
+      c.translate(x, y + (calm ? 0 : Math.sin(t * 2.4 + i) * 2));
+      if (who.maker === 'marvell') drawMarvell(c, { x: 0, y: 0, hp: MARVELL.hits, t: t + i });
+      else drawEnemy(c, { x: 0, y: 0, maker: who.maker, hp: MAKERS[who.maker].hits, t: t + i, flash: 0, scale: 1.2 });
+    });
+    fade(start + 0.8, () => write(who.name, tx, y - 18, 22));
+    fade(start + 1, () => write(who.facts, tx, y + 2, 16, 600));
+    fade(start + 1.15, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
+  });
+
+  heading(4.6, 'Avoid', left, g.avoid[0], '#c23c00');
+  GUIDE.avoid.forEach(([kind, name], i) => {
+    const start = 4.9 + i * 0.3, x = left + half + (i - 1) * 118, y = g.avoid[1] * spread;
+    from(start, 0.45, k => {
+      c.globalAlpha = k;
+      c.translate(x, y - (1 - k) * 80);
+      c.scale(1.45, 1.45);
+      drawCard(c, { kind, x: 0, y: 0, a: kind === 'card' ? 0.35 : 0 });
+    });
+    fade(start + 0.3, () => write(name, x, y + 32, 16, 600, '#10202c', 'center'));
+  });
+  if (!tall) fade(6, () => write('Each hit costs one cHSM', left + half, (g.avoid[1] + 66) * spread, 16, 500, '#3b5261', 'center'));
+
+  const row = (start, x, y, icon, name, what) => {
+    from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k, k); icon(c); });
+    fade(start + 0.25, () => { write(name, x + 66, y - 10, 18); write(what, x + 66, y + 11, 15, 500, '#3b5261'); });
+  };
+  heading(6.2, 'Catch', right, g.catch[0], BLUE);
+  GUIDE.catch.forEach(([kind, what], i) => row(6.5 + i * 0.4, right, (g.catch[1] + i * g.catch[2]) * spread, () => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what));
+  heading(7.8, 'Use', right, g.use[0], BLUE);
+  GUIDE.use.forEach(([icon, name, what], i) => row(8.1 + i * 0.5, right, (g.use[1] + i * g.use[2]) * spread, () => icon(c, t), name, what));
+
+  c.globalAlpha = calm ? 1 : 0.7 + 0.3 * Math.sin(t * 3.4);
+  write(touchFirst ? 'Tap anywhere to go back' : 'Press anywhere to go back', mid, g.foot * spread, 17, 600, BLUE, 'center');
+  c.restore();
+}
+
+function openGuide() {
+  state.mode = 'guide';
+  state.guide = calm ? 60 : 0; // with reduced motion the finished page shows at once
+  $('panel').hidden = true;
+  document.body.classList.add('reading');
+  fit(true);
+  $('live').textContent = ['How to play.', ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.note}.`),
+    `Avoid: ${GUIDE.avoid.map(a => a[1]).join(', ')}.`, ...GUIDE.catch.map(([kind, what]) => `Catch ${PICKUPS[kind].label}: ${what}.`),
+    ...GUIDE.use.map(([, name, what]) => `${name}: ${what}.`), 'Press anywhere to go back.'].join(' ');
+}
+function closeGuide() {
+  document.body.classList.remove('reading');
+  $('live').textContent = '';
+  fit(true);
+  showTitle();
+}
+
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(backdrop, 0, 0);
+  if (state.mode === 'guide') { ctx.setTransform(scale, 0, 0, scale, 0, 0); drawGuide(ctx, state.guide); return; }
   const jolt = calm ? 0 : state.shake * 5;
   ctx.setTransform(scale, 0, 0, scale, rand(-jolt, jolt) * scale, rand(-jolt, jolt) * scale);
   const p = state.player;
@@ -794,6 +1191,7 @@ function draw() {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  if (state.cheer) drawCheer(ctx, state.cheer);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '800 18px Saira, sans-serif';
@@ -855,11 +1253,12 @@ function showPanel(title, text, action, solid) {
     : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);
   $('levels').hidden = state.mode === 'paused';
+  $('guide').hidden = $('name').hidden = state.mode !== 'title';
   $('panel').classList.toggle('title', state.mode === 'title');
   $('panel').hidden = false;
   $('zeroize').disabled = $('field').disabled = true;
   $('pause').disabled = state.mode !== 'paused';
-  $('play').focus({ preventScroll: true });
+  if (document.activeElement !== $('name')) $('play').focus({ preventScroll: true });
 }
 function hidePanel() {
   $('panel').hidden = true;
@@ -920,7 +1319,7 @@ function fit(reshape) {
 
 /* ---------- Sound: short synthesised effects ---------- */
 
-let audio = null, soundOn = true;
+let audio = null, output = null, soundOn = true;
 const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   fire: ['triangle', 1250, 520, 0.09, 0.07],
   hit: ['square', 300, 210, 0.05, 0.05],
@@ -939,7 +1338,7 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
 };
 function sfx(name) {
-  if (!audio || !soundOn || state.mode === 'title') return;
+  if (!audio || !soundOn || (state.mode === 'title' && name !== 'pickup')) return;
   const [type, from, to, secs, vol] = SOUNDS[name];
   const t = audio.currentTime;
   const osc = audio.createOscillator(), gain = audio.createGain();
@@ -948,17 +1347,71 @@ function sfx(name) {
   osc.frequency.exponentialRampToValueAtTime(to, t + secs);
   gain.gain.setValueAtTime(vol, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + secs);
-  osc.connect(gain).connect(audio.destination);
+  osc.connect(gain).connect(output);
   osc.start(t);
   osc.stop(t + secs);
 }
-function wakeAudio() {
-  try { audio ??= new AudioContext(); audio.resume().catch(() => {}); } catch { /* no audio device */ }
+// A quarter second of silence, looped through an ordinary media element on touch devices. Phones that
+// lack navigator.audioSession then treat the game like a video, so Silent mode doesn't mute it.
+let hush = null;
+function keepAudible() {
+  if (!touchFirst || document.hidden) return;
+  if (!hush) {
+    const rate = 8000, n = rate / 4, wav = new DataView(new ArrayBuffer(44 + n));
+    const text = (at, str) => [...str].forEach((ch, i) => wav.setUint8(at + i, ch.charCodeAt(0)));
+    text(0, 'RIFF'); wav.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); wav.setUint32(16, 16, true);
+    wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, rate, true); wav.setUint32(28, rate, true);
+    wav.setUint16(32, 1, true); wav.setUint16(34, 8, true); text(36, 'data'); wav.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) wav.setUint8(44 + i, 128);
+    hush = new Audio(URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
+    hush.loop = true;
+  }
+  if (soundOn && hush.paused) hush.play().catch(() => {});
 }
+
+// Browsers start sound only from a tap, click or key press, and iPhones suspend it again after a
+// call, a lock or a switch to another app. So every tap checks that it is still running.
+function wakeAudio() {
+  try {
+    // By default an iPhone's Silent mode mutes this kind of sound. The game has its own sound button.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      const boost = audio.createGain(), limit = audio.createDynamicsCompressor();
+      boost.gain.value = 2.6; // loud enough for phone speakers; the limiter stops it clipping
+      boost.connect(limit).connect(audio.destination);
+      output = boost;
+    }
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+    keepAudible();
+  } catch { /* no audio device */ }
+}
+for (const type of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, wakeAudio, true);
+
+// Decodes the clip while the u.trust fades in, and takes the mouth movements from it.
+async function loadVoice(cheer) {
+  if (!audio) return;
+  try {
+    const bytes = Uint8Array.from(atob(cheer.clip), ch => ch.charCodeAt(0));
+    cheer.voice = await audio.decodeAudioData(bytes.buffer);
+    cheer.track = mouthTrack(cheer.voice.getChannelData(0), cheer.voice.sampleRate);
+  } catch { /* the caption still shows, and the mouth keeps its silent track */ }
+}
+function speak(cheer) {
+  if (!audio || !soundOn || !cheer.voice) return;
+  const voice = audio.createBufferSource(), gain = audio.createGain();
+  voice.buffer = cheer.voice;
+  gain.gain.value = 0.5;
+  voice.connect(gain).connect(output);
+  voice.start();
+}
+
 function toggleSound() {
   soundOn = !soundOn;
   $('sound').querySelector('span').textContent = soundOn ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', soundOn);
+  if (!soundOn) hush?.pause();
+  if (soundOn) sfx('pickup'); // a chirp confirms that sound works
 }
 
 /* ---------- Input ---------- */
@@ -966,6 +1419,8 @@ function toggleSound() {
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'fire', ArrowUp: 'fire' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target === $('name')) { if (e.code === 'Enter' && !e.isComposing) startGame(); return; } // typing, not playing
+  if (state.mode === 'guide') { e.preventDefault(); if (!e.repeat) closeGuide(); return; }
   if (e.code === 'KeyM' && !e.repeat) toggleSound();
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   if (state.mode !== 'play') return;
@@ -1001,9 +1456,14 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
 
 $('levels').addEventListener('change', e => setLevel(e.target.value));
 $('play').addEventListener('click', () => {
-  wakeAudio();
   if (state.mode === 'paused') togglePause(); else startGame();
 });
+$('guide').addEventListener('click', openGuide);
+$('name').addEventListener('input', e => setName(e.target.value));
+// Close on click, not press, so the same tap can't land on a button of the start page.
+document.querySelector('main').addEventListener('click', e => {
+  if (state.mode === 'guide') { e.stopPropagation(); closeGuide(); }
+}, true);
 // Act on press, not click: a second finger never produces a click while the first one drags.
 for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound', toggleSound], ['pause', togglePause]]) {
   $(id).addEventListener('pointerdown', e => { e.preventDefault(); act(); });
@@ -1011,10 +1471,10 @@ for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound',
   $(id).addEventListener('pointerup', () => $(id).blur());
 }
 addEventListener('blur', () => { if (state.mode === 'play') togglePause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state.mode === 'play') togglePause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) hush?.pause(); if (document.hidden && state.mode === 'play') togglePause(); });
 new ResizeObserver(() => {
   const title = state.mode === 'title';
-  fit(title);
+  fit(title || state.mode === 'guide');
   if (title) showTitle();
   checkTurn();
 }).observe(canvas.parentElement);
@@ -1028,6 +1488,7 @@ function frame(now) {
   last = now;
   while (bank >= STEP) {
     bank -= STEP;
+    if (state.mode === 'guide') { state.guide += STEP; state.time += STEP; }
     if (state.mode === 'play' || (state.mode === 'title' && !calm)) update(STEP);
   }
   draw();
@@ -1037,6 +1498,8 @@ function frame(now) {
 addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); showTitle(); } });
 
 setLevel(load('hsm-invaders-level'));
+setName(load('hsm-invaders-name') || '');
+$('name').value = state.name;
 fit(true);
 showTitle();
 checkTurn();

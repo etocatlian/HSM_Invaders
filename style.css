@@ -126,9 +126,7 @@ canvas {
 #panel:not(.over) #none { display: none; }
 #panel.over { cursor: pointer; }
 #text:empty { display: none; }
-#chase { position: static; transform: none; flex: none; width: 100vw; height: 90px; margin: 0 0 12px; }
-#back { font-size: 18px; font-weight: 600; color: var(--blue); visibility: hidden; }
-.ready #back { visibility: visible; }
+#chase { position: static; transform: none; flex: none; width: 100vw; height: 90px; margin: 0; }
 #panel.over #text { margin: 4px 0 12px; font-size: 17px; }
 #panel.over #keys, #panel.over small { display: none; }
 /* Flat like the buttons below them. On looks like the chosen level, off is plain white. */
@@ -237,7 +235,7 @@ nav button { white-space: nowrap; }
   #panel.over h1 { font-size: 28px; }
   #scores { margin-bottom: 8px; font-size: 14px; }
   #scores caption { padding: 0; font-size: 16px; }
-  #chase { height: 58px; margin-bottom: 4px; }
+  #chase { height: 58px; }
   #scores td { height: 21px; border-width: 1px; }
   #myName { height: 20px; }
   #levels { margin: 6px 0 8px; }
@@ -257,7 +255,7 @@ nav button { white-space: nowrap; }
 @media (max-height: 640px) {
   .phone #scores { margin-bottom: 10px; font-size: 14px; }
   .phone #scores td { height: 25px; }
-  .phone #chase { height: 52px; margin-bottom: 6px; }
+  .phone #chase { height: 52px; }
   .phone #myName { height: 23px; }
   .phone #keys { display: none; } /* How to play covers it */
 }

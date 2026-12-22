@@ -1436,10 +1436,9 @@ function showPanel(title, text, action, solid) {
     : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);
   $('levels').hidden = state.mode !== 'title';
-  $('scores').hidden = $('back').hidden = $('chase').hidden = !scoresOpen();
+  $('scores').hidden = $('chase').hidden = !scoresOpen();
   $('scores').caption.hidden = state.mode === 'scores'; // the title already says it
   $('start').hidden = scoresOpen();
-  $('back').textContent = touchFirst ? 'Tap anywhere to go back' : 'Press anywhere to go back';
   $('panel').classList.toggle('over', scoresOpen());
   $('guide').hidden = $('top').hidden = $('greet').hidden = state.mode !== 'title';
   $('panel').classList.toggle('title', state.mode === 'title');

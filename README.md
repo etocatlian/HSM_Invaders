@@ -1,6 +1,6 @@
 # HSM Invaders
 
-A browser arcade shooter set in a data centre. You are a u.trust rack appliance firing blue diamonds. The invaders are a mix of nShield and Luna appliances. nShields throw smart cards, and Lunas drop keys aimed at you. A Marvell PCIe card drops by now and then.
+A browser arcade shooter set in a data centre. You are a u.trust rack appliance firing blue diamonds. The invaders are a mix of nShield and Luna appliances. nShields throw smart cards, and Lunas drop keys aimed at you. A Marvell PCIe card glides past in every regular wave.
 
 It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser to play. **How to play** on the start page introduces the invaders, their projectiles, the bonuses and your two powers.
 
@@ -30,13 +30,17 @@ The game picks its layout from the device. Desktops play on a wide field with si
 - An nShield takes 1 hit and pays 50 points. A Luna takes 2 hits and pays 100. Shooting a unit while it dives scores double.
 - Destroying units charges Zeroize, which clears every projectile, destroys every unit on screen and damages a full rack.
 - The Utimaco Marketing Distortion Field is a force field you turn on and off. It destroys every projectile and diving unit that touches it. Full power lasts 8 seconds, and it recharges in 18 seconds while off.
-- Pickups: Multi-tenant (triple shot), High TPS (rapid fire) and PQC shield (absorbs one hit).
-- From time to time a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. It takes 3 hits and pays 1,000 points. It takes about 7 seconds to cross on any screen.
+- Pickups: Multi-tenant (triple shot), High TPS (rapid fire), PQC shield (absorbs one hit) and Spare cHSMs (gives back up to 3 lost ones, never above 31).
+- In every wave but the full racks, a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. It takes 3 hits and pays 1,000 points. It takes about 7 seconds to cross on any screen.
 - Every fifth wave is a full rack. Its units go dark as you damage it, and beating it restores a cHSM.
 
 The nShields, Lunas and the Marvell card keep an eye on you: their eyes and eyebrows turn to where you are.
 
-After each wave a talking u.trust fades in and congratulates you, with 17 different messages and six animations. Enter your name on the start page and it appears in the speech bubble. The name stays in your browser's local storage. Two icon buttons beside the name turn the u.trust and its voice on (pressed in) or off (raised).
+After each wave a talking u.trust fades in and congratulates you, with 17 different messages and six animations. Enter your name on the start page and it appears in the speech bubble. The name stays in your browser's local storage. Two icon buttons beside the name turn the u.trust and its voice on (blue) or off (white). Without the u.trust there is no voice either.
+
+A quiet 8-bit style tune plays in three versions: slow on the start page, livelier in the game, and with a small fanfare on the high score screen. In the game the drums join once half the fleet is gone, and it speeds up when three cHSMs or fewer are left. The music icon on the start page turns it off, and so does the sound button. Browsers start music only after the first tap, click or key press.
+
+A game ends with the ten highest scores on your device, each with its name and date. The name from the start page is filled in, and pressing it in your new entry edits it. **High scores** on the start page opens the same list. Below it, the nShield, the Luna and the Marvell chase the u.trust across the screen, until it turns around and chases them. Press anywhere to close it. The list stays in your browser's local storage.
 
 ## Difficulty
 
@@ -46,6 +50,7 @@ Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how 
 
 - `index.html`: page, score bar and menus
 - `style.css`: page styles
+- `music.js`: the tune, written as notes, and the small synthesiser that plays it
 - `voice.js`: the congratulation messages and their voice clips, made with the open [Kokoro](https://github.com/hexgrad/kokoro) voice model
 - `game.js`: simulation, drawing, sound and input. The difficulty levels are in `LEVELS` near the top.
 

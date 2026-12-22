@@ -11,7 +11,17 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchFirst = matchMedia('(pointer: coarse)').matches;
 
 const BLUE = '#1d62b5';
-const SEALS = 3;            // lives
+const CHSMS = 31;           // lives, shown as three diamonds worth 11, 10 and 10
+// How full each diamond is, left to right. They drain from the right.
+const diamonds = n => [n / 11, (n - 11) / 10, (n - 21) / 10].map(f => clamp(f, 0, 1));
+
+// pace: enemy speed. fire: how often they shoot. dive: how often they dive.
+// tough: waves of extra toughness, added to the usual climb.
+const LEVELS = {
+  easy: { pace: 0.75, fire: 0.6, dive: 0.4, tough: -2 },
+  medium: { pace: 1, fire: 1, dive: 1, tough: 0 },
+  hard: { pace: 1.4, fire: 2.2, dive: 2.5, tough: 4 },
+};
 const BOSS_EVERY = 5;
 
 // Units take one to three hits. The screen colour shows how many are left.
@@ -21,6 +31,10 @@ const MAKERS = {
   nshield: { spark: '#8d979e' },
   luna: { spark: '#2443c4' },
 };
+
+// The Marvell card crosses above the fleet from right to left. The crossing takes the same time
+// on every screen, so it glides slower on a narrow phone. It pays 10 times the wave's best unit.
+const MARVELL = { crossing: 7, first: [5, 11], again: [14, 24], bonus: 10, spark: '#e8855c' };
 
 // The Utimaco Marketing Distortion Field: seconds of full power, and seconds to recharge.
 const FIELD = { drain: 8, refill: 18, rx: 94, ry: 80 };
@@ -41,7 +55,7 @@ let W = 960, H = 600, scale = 1, backdrop = null;
 const LAYOUTS = {
   desktop: { cols: () => (W >= 940 ? 7 : 6), pitch: 120, zeroize: 18, field: a => [Math.round(clamp(600 * a, 800, 1200)), 600] },
   tablet: { cols: () => 4, pitch: 114, zeroize: 14, field: a => [540, Math.round(clamp(540 / a, 700, 900))] },
-  phone: { cols: () => 3, pitch: 112, zeroize: 10, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
+  phone: { cols: () => 2, pitch: 0, unit: 1.2, zeroize: 10, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
 };
 let layout = LAYOUTS.desktop;
 
@@ -53,35 +67,50 @@ function detectLayout(aspect) {
   return aspect < 1 ? LAYOUTS.tablet : LAYOUTS.desktop;
 }
 
-const state = { mode: 'title', time: 0, wave: 1, score: 0, best: loadBest() };
+const state = { mode: 'title', time: 0, wave: 1, score: 0, best: 0, level: 'medium' };
 const input = { left: false, right: false, fire: false, pointerX: null };
 
-function loadBest() {
-  try { return Number(localStorage.getItem('hsm-invaders-best')) || 0; } catch { return 0; }
+// Each level keeps its own best score. Medium uses the key from before levels existed.
+const bestKey = () => (state.level === 'medium' ? 'hsm-invaders-best' : `hsm-invaders-best-${state.level}`);
+function load(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function save(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* private mode */ }
 }
 function saveBest() {
   if (state.score <= state.best) return;
   state.best = state.score;
-  try { localStorage.setItem('hsm-invaders-best', String(state.best)); } catch { /* private mode */ }
+  save(bestKey(), String(state.best));
+}
+function setLevel(name) {
+  state.level = LEVELS[name] ? name : 'medium';
+  state.best = Number(load(bestKey())) || 0;
+  save('hsm-invaders-level', state.level);
+  const choice = document.querySelector(`#levels input[value=${state.level}]`);
+  choice.checked = true;
+  $('mood').innerHTML = choice.nextElementSibling.outerHTML; // our own inline SVG
+  $('mood').setAttribute('aria-label', `Level: ${state.level}`);
 }
 
 /* ---------- Setup ---------- */
 
 function resetWorld() {
   Object.assign(state, {
-    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null,
+    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, marvell: null, marvellIn: 0, topPoints: 50,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
-    player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, seals: SEALS, shield: false, tenant: 0, tps: 0 },
+    player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, tenant: 0, tps: 0 },
     field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
   });
 }
 
 // Each formation decides which cells of a c-by-r grid hold a unit.
+// Phones fit two units per row, so there `pair` gives each row's [spacing, sideways shift].
 const FORMATIONS = [
-  { rows: 3, has: () => true },
-  { rows: 4, has: (c, r, mid) => Math.abs(c - mid) >= r - 1.6 && Math.abs(c - mid) <= r + 1.6 },
-  { rows: 5, has: (c, r) => (c + r) % 2 === 0 },
-  { rows: 5, has: (c, r, mid) => Math.abs(c - mid) + Math.abs(r - 2) * 1.2 <= Math.max(mid, 2) + 0.5 },
+  { rows: 3, has: () => true, pair: r => [140, r % 2 ? 18 : -18] },
+  { rows: 4, has: (c, r, mid) => Math.abs(c - mid) >= r - 1.6 && Math.abs(c - mid) <= r + 1.6, pair: r => [132 + r * 16, 0] },
+  { rows: 5, has: (c, r) => (c + r) % 2 === 0, pair: r => [138, (r - 1.5) * 14] },
+  { rows: 5, has: (c, r, mid) => Math.abs(c - mid) + Math.abs(r - 2) * 1.2 <= mid + 0.5, pair: r => [132 + Math.abs(r - 2) * 24, 0] },
 ];
 
 function startWave(n) {
@@ -99,18 +128,23 @@ function startWave(n) {
   const f = FORMATIONS[(n - 1 - Math.floor(n / BOSS_EVERY)) % FORMATIONS.length];
   const cols = layout.cols(), pitch = layout.pitch;
   const mid = (cols - 1) / 2;
-  for (let r = 0; r < f.rows; r++) for (let c = 0; c < cols; c++) {
-    if (!f.has(c, r, mid)) continue;
-    const tough = Math.floor((n - 1) / 2) - r;
+  const size = layout.unit || 1, paired = cols === 2;
+  const rows = paired ? Math.max(4, f.rows) : f.rows;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (!paired && !f.has(c, r, mid)) continue;
+    const [gap, shift] = paired ? f.pair(r) : [pitch, f.rows === 3 && r % 2 && W >= 900 ? 20 : 0];
+    const tough = Math.floor((n - 1 + LEVELS[state.level].tough) / 2) - r;
     const hp = clamp(tough, 0, 2) + 1;
     state.enemies.push({
-      maker: (r + n) % 2 ? 'nshield' : 'luna', hp, max: hp, w: 104, h: 30,
-      hx: (c - mid) * pitch + (f.rows === 3 && r % 2 && W >= 900 ? 20 : 0), hy: r * 44,
+      maker: (r + n) % 2 ? 'nshield' : 'luna', hp, max: hp, w: 104 * size, h: 30 * size, scale: size,
+      hx: (c - mid) * gap + shift, hy: r * 44 * size,
       x: 0, y: -100, mode: 'rank', t: rand(0, 9), flash: 0,
     });
   }
-  const reach = Math.max(...state.enemies.map(e => Math.abs(e.hx))) + 52;
-  state.group = { x: W / 2, y: -f.rows * 44, phase: 0, amp: Math.max(16, W / 2 - reach - 14), total: state.enemies.length };
+  const reach = Math.max(...state.enemies.map(e => Math.abs(e.hx))) + 52 * size;
+  state.topPoints = Math.max(...state.enemies.map(e => POINTS[e.max - 1]));
+  state.marvellIn = rand(...MARVELL.first);
+  state.group = { x: W / 2, y: -rows * 44 * size, phase: 0, amp: Math.max(16, W / 2 - reach - 14), total: state.enemies.length };
   p.safe = Math.max(p.safe, 1);
   say(`Wave ${n}`);
 }
@@ -145,6 +179,7 @@ function update(dt) {
   updateField(dt);
   moveGroup(dt);
   if (state.boss) moveBoss(state.boss, dt);
+  if (state.mode === 'play') moveMarvell(dt);
   moveShots(dt);
   moveCards(p, dt);
   movePickups(p, dt);
@@ -195,13 +230,14 @@ function movePlayer(p, dt) {
 }
 
 function moveGroup(dt) {
-  const g = state.group;
+  const g = state.group, lv = LEVELS[state.level];
   const alive = state.enemies.length;
   if (!alive) return;
   const thin = 1 - alive / g.total;
-  g.phase += dt * (0.55 + state.wave * 0.03 + thin * 0.8);
-  if (g.y < 40) g.y = Math.min(40, g.y + 190 * dt);
-  else if (state.mode === 'play') g.y += dt * (3.5 + state.wave * 0.7) * (1 + thin * 2);
+  g.phase += dt * lv.pace * (0.55 + state.wave * 0.03 + thin * 0.8);
+  const top = state.mode === 'title' ? 40 : 96; // room for the Marvell card
+  if (g.y < top) g.y = Math.min(top, g.y + 190 * dt);
+  else if (state.mode === 'play') g.y += dt * lv.pace * (3.5 + state.wave * 0.7) * (1 + thin * 2);
   g.x = W / 2 + Math.sin(g.phase) * g.amp;
 
   const p = state.player;
@@ -211,9 +247,9 @@ function moveGroup(dt) {
     const hx = g.x + e.hx, hy = g.y + e.hy + Math.sin(e.t * 2) * 3;
     if (e.mode === 'rank') { e.x = hx; e.y = hy; if (hy > H - 105) breached = true; }
     else if (e.mode === 'dive') {
-      e.y += (170 + state.wave * 8) * dt;
+      e.y += (170 + state.wave * 8) * lv.pace * dt;
       e.x += clamp(p.x - e.x, -110, 110) * dt * 0.9 + Math.sin(e.t * 5) * 90 * dt;
-      e.x = clamp(e.x, 52, W - 52);
+      e.x = clamp(e.x, e.w / 2, W - e.w / 2);
       if (state.field && inField(e)) { damage(e, 9); buzz(e.x, e.y); }
       else if (hits(e, p)) { damage(e, 9); hurt(); }
       if (e.y > H + 30) { e.mode = 'return'; e.y = -40; }
@@ -223,17 +259,17 @@ function moveGroup(dt) {
     }
   }
   state.enemies = state.enemies.filter(e => e.hp > 0);
-  if (state.mode !== 'play' || g.y < 40) return;
+  if (state.mode !== 'play' || g.y < top) return;
 
-  if (breached) { g.y = 40; say('Rack breach'); hurt(true); }
+  if (breached) { g.y = top; say('Rack breach'); hurt(true); }
   const rank = state.enemies.filter(e => e.mode === 'rank');
   if (!rank.length) return;
-  if (Math.random() < dt * (0.55 + state.wave * 0.12)) {
+  if (Math.random() < dt * lv.fire * (0.55 + state.wave * 0.12)) {
     const e = rank[Math.floor(Math.random() * rank.length)];
     attack(e);
   }
   const divers = state.enemies.length - rank.length;
-  if (divers < 1 + state.wave / 4 && Math.random() < dt * (0.08 + state.wave * 0.035)) {
+  if (divers < 1 + state.wave * lv.dive / 4 && Math.random() < dt * lv.dive * (0.08 + state.wave * 0.035)) {
     const e = rank[Math.floor(Math.random() * rank.length)];
     e.mode = 'dive';
     sfx('dive');
@@ -246,14 +282,42 @@ function moveBoss(b, dt) {
   b.x = W / 2 + Math.sin(b.t * 0.7) * (W / 2 - b.w / 2 - 16);
   if ((b.fire -= dt) > 0) return;
   const rage = 1 - b.hp / b.max;
-  b.fire = 1.5 - rage * 0.7;
+  b.fire = (1.5 - rage * 0.7) / LEVELS[state.level].fire;
   const fan = 3 + Math.floor(rage * 3) + Math.floor(state.wave / 10);
-  for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * 85, 215);
+  for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * 85, 215 * LEVELS[state.level].pace);
+}
+
+function moveMarvell(dt) {
+  const m = state.marvell;
+  if (!m) {
+    if (!state.enemies.length || (state.marvellIn -= dt) > 0) return;
+    state.marvell = { x: W + 70, y: 36, w: 128, h: 42, fire: 0.9 };
+    sfx('glide');
+    return;
+  }
+  m.x -= (W + 140) / MARVELL.crossing * dt;
+  if (m.x < -70) { state.marvell = null; state.marvellIn = rand(...MARVELL.again); return; }
+  const lv = LEVELS[state.level];
+  if ((m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
+  m.fire = 1.3;
+  state.cards.push({ kind: 'chip', x: m.x, y: m.y + 26, vx: rand(-45, 45), vy: (190 + state.wave * 8) * lv.pace, w: 17, h: 17, a: 0, va: 2 });
+  sfx('card');
+}
+
+function hitMarvell() {
+  const m = state.marvell, points = state.topPoints * MARVELL.bonus;
+  state.marvell = null;
+  state.marvellIn = rand(...MARVELL.again);
+  burst(m.x - 30, m.y, 14, MARVELL.spark);
+  burst(m.x + 30, m.y, 14, '#1d6b45');
+  addScore(points);
+  state.floats.push({ x: m.x, y: m.y + 8, text: `+${points.toLocaleString()}`, life: 1.6 });
+  sfx('bonus');
 }
 
 // nShields throw tumbling smart cards. Lunas drop PED keys, faster and aimed at the player.
 function attack(e) {
-  const speed = 190 + state.wave * 8;
+  const speed = (190 + state.wave * 8) * LEVELS[state.level].pace;
   if (e.maker === 'nshield') { throwCard(e.x + 8, e.y + 18, rand(-30, 30), speed); return; }
   state.cards.push({ kind: 'key', x: e.x, y: e.y + 18, vx: clamp((state.player.x - e.x) * 0.22, -60, 60), vy: speed * 1.2, w: 11, h: 24, a: 0, va: 0 });
   sfx('card');
@@ -294,6 +358,7 @@ function moveShots(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt;
     const e = state.enemies.find(t => t.hp > 0 && hits(s, t));
     if (e) { s.gone = true; damage(e, 1); continue; }
+    if (state.marvell && hits(s, state.marvell)) { s.gone = true; hitMarvell(); continue; }
     const b = state.boss;
     if (b && hits(s, b)) { s.gone = true; hitBoss(b, 1, s.x, s.y); }
   }
@@ -330,7 +395,7 @@ function hitBoss(b, n, x, y) {
   state.boss = null;
   state.cards = [];
   state.shake = 1;
-  if (state.player.seals < SEALS) state.player.seals++;
+  if (state.player.chsms < CHSMS) state.player.chsms++;
   sfx('zeroize');
 }
 
@@ -362,10 +427,10 @@ function hurt(unblockable) {
   state.shake = 1;
   p.safe = 2;
   if (p.shield && !unblockable) { p.shield = false; burst(p.x, p.y, 16, PICKUPS.pqc.color); sfx('hit'); return; }
-  p.seals--;
+  p.chsms--;
   burst(p.x, p.y, 22, BLUE);
   sfx('hurt');
-  if (p.seals > 0) return;
+  if (p.chsms > 0) return;
   const record = state.score > state.best;
   saveBest();
   state.mode = 'over';
@@ -381,6 +446,7 @@ function zeroize() {
   sfx('zeroize');
   for (const e of state.enemies) if (e.y > 0) damage(e, 2);
   state.enemies = state.enemies.filter(e => e.hp > 0);
+  if (state.marvell) hitMarvell();
   if (state.boss) hitBoss(state.boss, 10, state.boss.x, state.boss.y);
   state.charge = 0; // the blast does not recharge itself
 }
@@ -433,7 +499,14 @@ function drawUtrust(c, x, y, p) {
   c.fillText('u.trust', 44.5, 15);
   box(c, 71, 7, 5, 7, 1, '#8c98a1'); box(c, 71, 16, 5, 7, 1, '#8c98a1');
   box(c, 79, 6, 22, 14, 1.5, '#2f5cf0');
-  for (let i = 0; i < SEALS; i++) diamond(c, 84 + i * 6, 13, 2.4, 3.6, i < p.seals ? '#fff' : '#1d3fae');
+  diamonds(p.chsms).forEach((fill, i) => {
+    const x = 84 + i * 6;
+    diamond(c, x, 13, 2.4, 3.6, '#1d3fae');
+    c.save();
+    c.beginPath(); c.rect(x - 2.4, 9, p.chsms === 1 && i === 0 ? 4.8 : 4.8 * fill, 8); c.clip();
+    diamond(c, x, 13, 2.4, 3.6, p.chsms === 1 ? '#ff5a4d' : '#fff');
+    c.restore();
+  });
   disc(c, 110, 14, 7, '#c3ccd2'); disc(c, 110, 14, 2.4, '#14181c');
   for (let i = 0; i < 4; i++) disc(c, 110 + Math.cos(i * TAU / 4) * 4.6, 14 + Math.sin(i * TAU / 4) * 4.6, 1.1, '#14181c');
   // Emitter on the lid, where the diamonds leave.
@@ -527,9 +600,43 @@ function drawBoss(c, b) {
   for (const s of [-57.5, 57.5]) for (let i = 0; i < 7; i++) disc(c, b.x + s, b.y - 72 + i * 24, 2, '#8d849b');
 }
 
+// Marvell: a PCIe card seen from above. Steel bracket leading, copper finned heatsink, gold edge contacts.
+function drawMarvell(c, { x, y }) {
+  c.save();
+  c.translate(x, y);
+  c.translate(-68, -20);
+  box(c, 8, 3, 126, 31, 1.5, '#1d6b45');
+  box(c, 34, 33, 13, 6, 0.8, '#1d6b45'); box(c, 50, 33, 40, 6, 0.8, '#1d6b45');
+  for (let i = 0; i < 4; i++) box(c, 35.2 + i * 3, 34, 1.9, 5, 0.3, '#f2c14b');
+  for (let i = 0; i < 13; i++) box(c, 51.2 + i * 3, 34, 1.9, 5, 0.3, '#f2c14b');
+  box(c, 3, -5, 5, 47, 1, '#c3cbd0'); box(c, 3, -5, 1.6, 47, 0.8, '#eef2f4'); box(c, -2, -5, 8, 3, 1, '#c3cbd0');
+  box(c, 8, 7, 13, 11, 1, '#c3cbd0'); box(c, 10, 9.5, 8, 6, 0.6, '#3c4348');
+  disc(c, 13, 27, 3, '#f2c14b'); disc(c, 13, 27, 1.5, '#8a5a14');
+  box(c, 24, 1, 108, 31, 1.5, '#b4532f');
+  for (let i = 0; i < 8; i++) { box(c, 24, 2 + i * 3.8, 108, 2.4, 0.5, '#e8855c'); box(c, 24, 2 + i * 3.8, 108, 0.8, 0.3, '#ffb491'); }
+  for (const [a, b] of [[29, 6], [127, 6], [29, 27], [127, 27]]) disc(c, a, b, 1.8, '#5b2714');
+  box(c, 37, 7, 82, 19, 2, '#23272b');
+  c.fillStyle = '#fff';
+  c.font = '800 16px Saira, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('Marvell', 78, 17.5);
+  c.restore();
+}
+
 function drawCard(c, k) {
   c.save();
   c.translate(k.x, k.y);
+  if (k.kind === 'chip') {
+    for (const p of [-5, 0, 5]) {
+      box(c, p - 1.2, -11, 2.4, 22, 0.5, '#d99a1c');
+      box(c, -11, p - 1.2, 22, 2.4, 0.5, '#d99a1c');
+    }
+    box(c, -8, -8, 16, 16, 1.5, '#14583a');
+    box(c, -4.5, -4.5, 9, 9, 1, '#e8855c');
+    c.restore();
+    return;
+  }
   if (k.kind === 'key') {
     box(c, -3.5, 2, 7, 11, 1, '#8e989f');
     box(c, -2, 9, 1.4, 2, 0, '#17191d'); box(c, 0.6, 9, 1.4, 2, 0, '#17191d');
@@ -652,6 +759,7 @@ function draw() {
     diamond(ctx, s.x, s.y, 7.5, 7.5, BLUE);
   }
   for (const e of state.enemies) drawEnemy(ctx, e);
+  if (state.marvell) drawMarvell(ctx, state.marvell);
   if (state.boss) drawBoss(ctx, state.boss);
   for (const k of state.cards) drawCard(ctx, k);
   for (const k of state.pickups) drawPickup(ctx, k);
@@ -709,14 +817,15 @@ function setText(id, value) {
 }
 function hud() {
   fieldHud();
-  const n = state.player.seals;
   setText('score', state.score.toLocaleString());
   setText('best', Math.max(state.best, state.score).toLocaleString());
   setText('wave', state.wave);
-  if (shown.sealCount !== n) {
-    shown.sealCount = n;
-    setText('seals', '◆'.repeat(n) + '◇'.repeat(SEALS - n));
-    $('seals').setAttribute('aria-label', n);
+  const n = state.player.chsms;
+  if (shown.chsms !== n) {
+    setText('chsms', n);
+    $('chsms').classList.toggle('last', n === 1);
+    diamonds(n).forEach((f, i) => $('gauge').children[i].style.setProperty('--fill', n === 1 ? 0 : f));
+    $('gauge').classList.toggle('last', n === 1);
   }
   const fill = state.charge / layout.zeroize;
   if (shown.fill !== fill) {
@@ -745,6 +854,8 @@ function showPanel(title, text, action, solid) {
     ? 'Drag to move and fire. Tap the buttons for the Distortion Field and Zeroize.'
     : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);
+  $('levels').hidden = state.mode === 'paused';
+  $('panel').classList.toggle('title', state.mode === 'title');
   $('panel').hidden = false;
   $('zeroize').disabled = $('field').disabled = true;
   $('pause').disabled = state.mode !== 'paused';
@@ -754,25 +865,31 @@ function hidePanel() {
   $('panel').hidden = true;
   $('zeroize').disabled = $('field').disabled = false;
   $('pause').disabled = false;
-  $('pause').textContent = 'Pause';
+  labelPause('Pause');
   document.activeElement?.blur();
   Object.assign(input, { left: false, right: false, fire: false, pointerX: null });
+}
+
+function labelPause(text) {
+  $('pause').querySelector('span').textContent = text;
+  $('pause').classList.toggle('held', text === 'Resume');
 }
 
 function togglePause() {
   if (state.mode === 'play') {
     state.mode = 'paused';
     showPanel('Paused', 'Your appliance is holding its position.', 'Resume', true);
-    $('pause').textContent = 'Resume';
+    labelPause('Resume');
   } else if (state.mode === 'paused') {
     state.mode = 'play';
     hidePanel();
   }
 }
 
-// On phones the two powers sit under the field, in reach of a thumb.
+// On phones all four buttons sit under the field, in reach of a thumb.
 function placeControls() {
   const phone = layout === LAYOUTS.phone;
+  (phone ? $('powers') : $('system')).append($('sound'), $('pause'));
   if (document.body.classList.toggle('phone', phone)) document.body.append($('powers'));
   else document.querySelector('header').insertBefore($('powers'), $('system'));
 }
@@ -817,6 +934,8 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   fieldOn: ['sine', 180, 920, 0.5, 0.13],
   fieldOff: ['sine', 700, 130, 0.4, 0.1],
   zap: ['triangle', 1700, 380, 0.08, 0.06],
+  glide: ['sine', 300, 620, 0.6, 0.07],
+  bonus: ['triangle', 420, 1680, 0.5, 0.13],
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
 };
 function sfx(name) {
@@ -838,7 +957,7 @@ function wakeAudio() {
 }
 function toggleSound() {
   soundOn = !soundOn;
-  $('sound').textContent = soundOn ? 'Sound on' : 'Sound off';
+  $('sound').querySelector('span').textContent = soundOn ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', soundOn);
 }
 
@@ -880,14 +999,13 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
   input.fire = false;
 });
 
+$('levels').addEventListener('change', e => setLevel(e.target.value));
 $('play').addEventListener('click', () => {
   wakeAudio();
   if (state.mode === 'paused') togglePause(); else startGame();
 });
-$('pause').addEventListener('click', togglePause);
-$('sound').addEventListener('click', () => { toggleSound(); if (state.mode === 'play') $('sound').blur(); });
 // Act on press, not click: a second finger never produces a click while the first one drags.
-for (const [id, act] of [['zeroize', zeroize], ['field', toggleField]]) {
+for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound', toggleSound], ['pause', togglePause]]) {
   $(id).addEventListener('pointerdown', e => { e.preventDefault(); act(); });
   $(id).addEventListener('click', e => { if (e.detail === 0) act(); }); // keyboard and assistive tech
   $(id).addEventListener('pointerup', () => $(id).blur());
@@ -918,6 +1036,7 @@ function frame(now) {
 }
 addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); showTitle(); } });
 
+setLevel(load('hsm-invaders-level'));
 fit(true);
 showTitle();
 checkTurn();

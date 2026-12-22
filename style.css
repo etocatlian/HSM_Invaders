@@ -44,6 +44,41 @@ button {
 }
 button:hover { background: #123f77; }
 button:focus-visible { outline: 3px solid #ff8a1f; outline-offset: 2px; }
+button svg { display: none; width: 24px; height: 24px; fill: #fff; }
+.waves, .mute { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+#sound[aria-pressed=true] .mute, #sound[aria-pressed=false] .waves, #pause.held .bars, #pause:not(.held) .go { display: none; }
+
+/* cHSMs: three diamonds that drain from right to left. */
+#chsmsBox { display: flex; align-items: center; }
+#chsms { min-width: 1.4em; margin: 0 3px 0 6px; text-align: center; border-radius: 4px; }
+#chsms.last { background: #d81e1e; }
+#gauge { display: flex; gap: 3px; }
+#gauge i { --on: #fff; position: relative; width: 19px; height: 22px; background: var(--on); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+#gauge i::before {
+  content: "";
+  position: absolute;
+  inset: 2.5px;
+  clip-path: inherit;
+  background: linear-gradient(var(--blue), var(--blue)) right / calc((1 - var(--fill, 1)) * 100%) 100% no-repeat;
+}
+#gauge.last i:first-child { --on: #ff4d42; animation: throb 1.2s ease-in-out infinite; }
+#gauge.last i:first-child::before { animation: refill 1.2s ease-in-out infinite; }
+@keyframes refill { from { background-size: 100% 100%; } 60%, to { background-size: 0 100%; } }
+@keyframes throb { from, 55%, to { transform: none; } 75% { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) {
+  #gauge.last i:first-child, #gauge.last i:first-child::before { animation: none; }
+  #gauge.last i:first-child::before { background-size: 0 100%; }
+}
+#mood svg { display: block; width: 36px; height: 36px; }
+
+#levels { display: flex; gap: 12px; margin: 0 0 16px; padding: 0; border: 0; }
+#levels legend { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+#levels label { position: relative; width: 122px; padding: 9px 6px 6px; background: #fff; border: 3px solid transparent; border-radius: 10px; cursor: pointer; }
+#levels input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+#levels svg { display: block; width: 62px; height: 62px; margin: 0 auto 3px; }
+#levels b { font-weight: 800; }
+#levels label:has(:checked) { border-color: var(--blue); background: #cfe4f6; }
+#levels label:has(:focus-visible) { outline: 3px solid #ff8a1f; outline-offset: 2px; }
 main { position: relative; flex: 1; min-height: 0; }
 canvas {
   position: absolute;
@@ -59,17 +94,18 @@ canvas {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24vh 20px 10vh;
+  padding: 22vh 20px 4vh;
   text-align: center;
   pointer-events: none;
 }
-#panel > * { pointer-events: auto; margin: 0; }
-h1 { font-weight: 800; font-size: clamp(40px, 9vw, 92px); line-height: 1; letter-spacing: -.02em; }
+#panel > * { pointer-events: auto; }
+:where(#panel > *) { margin: 0; }
+#panel h1 { margin: 0; font-weight: 800; font-size: clamp(40px, 9vw, 92px); line-height: 1; letter-spacing: -.02em; }
 #text { max-width: 34em; margin: 10px 0 18px; font-size: 18px; white-space: pre-line; }
 #play { background: var(--blue); font-size: 22px; min-height: 56px; padding: 0 44px; }
 #play:hover { background: #123f77; }
-#keys { margin-top: 14px; }
-small { margin-top: 8px !important; font-size: 13px; color: #3b5261; max-width: 48em; }
+#keys { margin: 14px 0 0; }
+#panel small { margin-top: 8px; font-size: 13px; color: #3b5261; max-width: 48em; }
 /* Overlays shown over a live field need a solid ground to stay readable. */
 #panel.solid { background: rgb(220 235 243 / .9); padding-block: 5vh; }
 #zeroize, #field { position: relative; min-width: 104px; overflow: hidden; background: #0f3763; }
@@ -78,25 +114,38 @@ small { margin-top: 8px !important; font-size: 13px; color: #3b5261; max-width: 
 #zeroize.ready i { background: #d4500c; }
 #field.on { box-shadow: 0 0 0 2px #fff, 0 0 18px 6px #7fd0ff; }
 #field.on i { background: #0a86e8; }
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   body:not(.phone) header { flex-wrap: wrap; }
   body:not(.phone) #powers { order: 1; width: 100%; }
   body:not(.phone) #field { flex: 1; }
   body:not(.phone) #powers + #system { margin-left: auto; }
 }
 /* Phone: scores and system buttons above the field, powers below it. */
-.phone header { gap: 14px; padding: 6px 10px; }
+.phone header { gap: 18px; min-height: 52px; padding: 6px 12px; }
 .phone header p { font-size: 13px; line-height: 1.2; }
 .phone header b { display: block; margin: 0; font-size: 18px; }
-.phone #bestBox { display: none; }
-.phone #system { margin-left: auto; gap: 6px; }
-.phone #system button { white-space: nowrap; padding: 0 11px; font-size: 14px; }
-.phone #powers { margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--blue); }
-.phone #powers button { min-height: 54px; padding: 0 10px; font-size: 15px; line-height: 1.2; }
+.phone #system { display: none; }
+.phone #chsmsBox { flex-wrap: wrap; width: 96px; column-gap: 4px; }
+.phone #chsmsBox .name { flex-basis: 100%; }
+.phone #chsms { min-width: 1.25em; text-align: left; }
+.phone #chsms.last { text-align: center; }
+.phone #gauge i { width: 16px; height: 19px; }
+.phone #mood { margin-left: auto; }
+.phone #mood svg { width: 32px; height: 32px; }
+.phone #powers { gap: 7px; margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--blue); }
+.phone #powers button { min-height: 54px; padding: 0 8px; font-size: 15px; line-height: 1.2; }
 .phone #field { flex: 1; }
-.phone #panel { padding: 20vh 18px 0; }
+.phone #zeroize { min-width: 80px; }
+.phone #sound, .phone #pause { position: relative; flex: none; width: 50px; }
+.phone #sound span, .phone #pause span { position: absolute; clip-path: inset(50%); }
+.phone #sound svg, .phone #pause svg { display: block; margin: auto; }
+.phone #panel { padding: 18vh 14px 0; }
 .phone #panel.solid { padding-top: 0; }
+.phone #panel.title #text { display: none; }
+.phone #levels { gap: 8px; margin-top: 14px; }
+.phone #levels label { width: 108px; }
 .phone #text { font-size: 17px; }
+.phone #panel h1 { font-size: 40px; }
 #turn {
   position: absolute;
   inset: 0;
@@ -112,8 +161,11 @@ small { margin-top: 8px !important; font-size: 13px; color: #3b5261; max-width: 
   header { padding-block: 3px; column-gap: 18px; }
   header p { line-height: 1; }
   #panel { padding-block: 4vh; background: rgb(220 235 243 / .85); }
-  h1 { font-size: 40px; }
-  #text { margin: 4px 0 8px; font-size: 16px; }
+  #panel h1 { font-size: 40px; }
+  #text { display: none; }
+  #levels { margin: 6px 0 8px; }
+  #levels label { padding: 4px; }
+  #levels svg { width: 44px; height: 44px; }
   #play { min-height: 44px; }
   #keys { margin-top: 6px; }
 }
@@ -123,5 +175,8 @@ small { margin-top: 8px !important; font-size: 13px; color: #3b5261; max-width: 
 }
 @media (max-width: 359px) {
   .phone header { gap: 10px; }
-  .phone #system button { padding: 0 8px; }
+  .phone #levels label { width: 94px; }
+  .phone #zeroize { min-width: 66px; }
+  .phone #powers button { font-size: 14px; }
+  .phone #sound, .phone #pause { width: 44px; }
 }

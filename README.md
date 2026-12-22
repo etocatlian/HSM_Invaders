@@ -15,6 +15,8 @@ It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a 
 | Pause | P or Esc | Pause button |
 | Sound | M | Sound button |
 
+On iPhones the game plays sound even in Silent mode, so use the sound button to mute it.
+
 ## Desktop and phone
 
 The game picks its layout from the device. Desktops play on a wide field with six or seven units per row. Phones play upright on a field shaped to the screen, with two larger units per row and all the buttons under the thumb. Enemies also shoot less there, because a narrow field leaves less room to dodge. Tablets follow the way they are held. Add `#phone` or `#desktop` to the address to preview either layout.
@@ -29,6 +31,8 @@ The game picks its layout from the device. Desktops play on a wide field with si
 - From time to time a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. Shooting it down pays 10 times the points of the most valuable unit in the wave. It takes about 7 seconds to cross on any screen.
 - Every fifth wave is a full rack. Its units go dark as you damage it, and beating it restores a cHSM.
 
+After each wave a smiling u.trust fades in and congratulates you in a robot voice, with 24 different messages.
+
 ## Difficulty
 
 Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how fast the enemies move, how often they shoot and dive, and how soon tougher units appear. Your level and the best score for each one are kept in your browser's local storage.
@@ -37,6 +41,7 @@ Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how 
 
 - `index.html`: page, score bar and menus
 - `style.css`: page styles
+- `voice.js`: the congratulation messages and their voice clips, made with [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
 - `game.js`: simulation, drawing, sound and input. The difficulty levels are in `LEVELS` near the top.
 
 ## Notice

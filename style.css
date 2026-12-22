@@ -146,6 +146,7 @@ canvas {
 .phone #levels label { width: 108px; }
 .phone #text { font-size: 17px; }
 .phone #panel h1 { font-size: 40px; }
+#live { position: absolute; clip-path: inset(50%); }
 #turn {
   position: absolute;
   inset: 0;

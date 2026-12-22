@@ -98,7 +98,7 @@ function setLevel(name) {
 
 function resetWorld() {
   Object.assign(state, {
-    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, marvell: null, marvellIn: 0, topPoints: 50,
+    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0, topPoints: 50,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
     player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, tenant: 0, tps: 0 },
     field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
@@ -181,6 +181,7 @@ function update(dt) {
   moveGroup(dt);
   if (state.boss) moveBoss(state.boss, dt);
   if (state.mode === 'play') moveMarvell(dt);
+  if (state.cheer) updateCheer(state.cheer, dt);
   moveShots(dt);
   moveCards(p, dt);
   movePickups(p, dt);
@@ -199,15 +200,31 @@ function update(dt) {
   }
   if (!state.enemies.length && !state.boss) {
     if (!state.nextWave) {
-      state.nextWave = 1.6;
+      state.nextWave = CHEER_TIME;
       addScore(100 * state.wave);
-      say('Wave cleared');
+      state.cards = [];
+      state.cheer = { ...nextCheer(), t: 0 };
       sfx('clear');
     } else if ((state.nextWave -= dt) <= 0) {
       state.nextWave = 0;
+      state.cheer = null;
       startWave(state.wave + 1);
     }
   }
+}
+
+// The u.trust that congratulates the player between waves. Every message is used once before any repeats.
+const CHEER_TIME = 3.4;
+let cheerBag = [];
+function nextCheer() {
+  if (!cheerBag.length) cheerBag = CHEERS.map((_, i) => i).sort(() => Math.random() - 0.5);
+  const [text, clip] = CHEERS[cheerBag.pop()];
+  return { text, clip };
+}
+function updateCheer(c, dt) {
+  const before = c.t;
+  c.t += dt;
+  if (before < 0.55 && c.t >= 0.55) { speak(c); $('live').textContent = c.text; }
 }
 
 function autopilot(p) {
@@ -310,7 +327,7 @@ function moveMarvell(dt) {
   m.x -= (W + 140) / MARVELL.crossing * dt;
   if (m.x < -70) { state.marvell = null; state.marvellIn = rand(...MARVELL.again); return; }
   const lv = LEVELS[state.level];
-  if ((m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
+  if (!state.enemies.length || (m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
   m.fire = 1.3;
   state.cards.push({ kind: 'chip', x: m.x, y: m.y + 26, vx: rand(-45, 45), vy: (190 + state.wave * 8) * lv.pace, w: 17, h: 17, a: 0, va: 2 });
   sfx('card');
@@ -708,6 +725,65 @@ function drawPickup(c, k) {
   if (k.kind === 'pqc') { diamond(c, k.x, k.y, 9, 9, '#fff'); diamond(c, k.x, k.y, 5.5, 5.5, color); }
 }
 
+// The congratulating u.trust: a close-up with its display as the face, and a speech bubble.
+function drawCheer(c, { text, t }) {
+  const smile = clamp((t - 0.35) / 0.35, 0, 1);
+  const talking = t > 0.55 && t < 0.55 + 0.35 + text.length * 0.062;
+  const bob = calm ? 0 : Math.sin(t * 5) * 3;
+  const z = Math.min(1.9, (W - 24) / 190);
+  c.save();
+  c.globalAlpha = clamp(t / 0.45, 0, 1) * clamp((CHEER_TIME - t) / 0.4, 0, 1);
+  c.translate(W / 2, H * 0.46);
+  const glow = c.createRadialGradient(0, 20, 20, 0, 20, 190 * z);
+  glow.addColorStop(0, 'rgb(255 255 255 / .95)'); glow.addColorStop(1, 'rgb(255 255 255 / 0)');
+  c.fillStyle = glow;
+  c.fillRect(-W / 2, -H * 0.46, W, H);
+  c.font = `800 ${W < 700 ? 27 : 36}px Saira, sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const tw = Math.min(W - 60, c.measureText(text).width), top = -52 * z - 36;
+  c.beginPath();
+  c.roundRect(-tw / 2 - 20, top - 30, tw + 40, 60, 14);
+  c.moveTo(46 * z, top + 26); c.lineTo(38 * z, top + 54); c.lineTo(18 * z, top + 26);
+  c.fillStyle = BLUE;
+  c.fill();
+  c.fillStyle = '#fff';
+  c.fillText(text, 0, top + 2, W - 60);
+
+  c.translate(0, bob);
+  c.scale(z, z);
+  if (!calm) c.rotate(Math.sin(t * 5) * 0.02);
+  box(c, -84, 44 - bob / z, 168, 6, 3, 'rgb(16 32 44 / .18)');
+  box(c, -92, -34, 184, 72, 6, '#14181c');
+  box(c, -92, -34, 184, 6, 4, '#59646d');
+  for (const x of [-88, 83]) box(c, x, -22, 5, 48, 2.5, '#8c98a1');
+  box(c, -77, -20, 66, 46, 4, '#2b3238');
+  for (let i = 0; i < 8; i++) for (let k = 0; k < 11; k++) disc(c, -73 + k * 5.6 + (i % 2) * 2.6, -15 + i * 5.2, 1.5, '#0b0d0f');
+  c.fillStyle = '#fff';
+  c.font = '800 18px Saira, sans-serif';
+  c.fillText('u.trust', -44, 4);
+  box(c, -5, -24, 82, 54, 5, '#8c98a1');
+  box(c, -2, -21, 76, 48, 3, '#2f5cf0');
+  // Face: diamond eyes that turn into happy arcs, rosy cheeks, and a mouth that moves while talking.
+  c.strokeStyle = '#fff';
+  c.lineWidth = 3.6;
+  c.lineCap = 'round';
+  for (const x of [20, 52]) {
+    if (smile < 0.5) { diamond(c, x, -6, 4.5, 6, '#fff'); continue; }
+    c.beginPath(); c.arc(x, -3, 6.5, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+    disc(c, x + (x < 36 ? -8 : 8), 6, 3.4, 'rgb(255 170 200 / .75)');
+  }
+  const open = talking ? 3 + Math.abs(Math.sin(t * 17)) * 9 : 5;
+  c.fillStyle = '#fff';
+  c.beginPath();
+  c.moveTo(36 - 7 - 6 * smile, 9);
+  c.quadraticCurveTo(36, 9 + smile, 36 + 7 + 6 * smile, 9);
+  c.quadraticCurveTo(36, 9 + (open + 7) * smile + 2, 36 - 7 - 6 * smile, 9);
+  c.fill();
+  c.stroke();
+  c.restore();
+}
+
 // A bright cold aisle in one-point perspective, painted once per resize.
 function paintBackdrop() {
   const s = scale;
@@ -806,6 +882,7 @@ function draw() {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  if (state.cheer) drawCheer(ctx, state.cheer);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '800 18px Saira, sans-serif';
@@ -932,7 +1009,7 @@ function fit(reshape) {
 
 /* ---------- Sound: short synthesised effects ---------- */
 
-let audio = null, soundOn = true;
+let audio = null, output = null, soundOn = true;
 const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   fire: ['triangle', 1250, 520, 0.09, 0.07],
   hit: ['square', 300, 210, 0.05, 0.05],
@@ -951,7 +1028,7 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
 };
 function sfx(name) {
-  if (!audio || !soundOn || state.mode === 'title') return;
+  if (!audio || !soundOn || (state.mode === 'title' && name !== 'pickup')) return;
   const [type, from, to, secs, vol] = SOUNDS[name];
   const t = audio.currentTime;
   const osc = audio.createOscillator(), gain = audio.createGain();
@@ -960,17 +1037,67 @@ function sfx(name) {
   osc.frequency.exponentialRampToValueAtTime(to, t + secs);
   gain.gain.setValueAtTime(vol, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + secs);
-  osc.connect(gain).connect(audio.destination);
+  osc.connect(gain).connect(output);
   osc.start(t);
   osc.stop(t + secs);
 }
-function wakeAudio() {
-  try { audio ??= new AudioContext(); audio.resume().catch(() => {}); } catch { /* no audio device */ }
+// A quarter second of silence, looped through an ordinary media element on touch devices. Phones that
+// lack navigator.audioSession then treat the game like a video, so Silent mode doesn't mute it.
+let hush = null;
+function keepAudible() {
+  if (!touchFirst || document.hidden) return;
+  if (!hush) {
+    const rate = 8000, n = rate / 4, wav = new DataView(new ArrayBuffer(44 + n));
+    const text = (at, str) => [...str].forEach((ch, i) => wav.setUint8(at + i, ch.charCodeAt(0)));
+    text(0, 'RIFF'); wav.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); wav.setUint32(16, 16, true);
+    wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, rate, true); wav.setUint32(28, rate, true);
+    wav.setUint16(32, 1, true); wav.setUint16(34, 8, true); text(36, 'data'); wav.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) wav.setUint8(44 + i, 128);
+    hush = new Audio(URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
+    hush.loop = true;
+  }
+  if (soundOn && hush.paused) hush.play().catch(() => {});
 }
+
+// Browsers start sound only from a tap, click or key press, and iPhones suspend it again after a
+// call, a lock or a switch to another app. So every tap checks that it is still running.
+function wakeAudio() {
+  try {
+    // By default an iPhone's Silent mode mutes this kind of sound. The game has its own sound button.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      const boost = audio.createGain(), limit = audio.createDynamicsCompressor();
+      boost.gain.value = 2.6; // loud enough for phone speakers; the limiter stops it clipping
+      boost.connect(limit).connect(audio.destination);
+      output = boost;
+    }
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+    keepAudible();
+  } catch { /* no audio device */ }
+}
+for (const type of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, wakeAudio, true);
+
+async function speak(cheer) {
+  if (!audio || !soundOn) return;
+  try {
+    const bytes = Uint8Array.from(atob(cheer.clip), ch => ch.charCodeAt(0));
+    const buffer = await audio.decodeAudioData(bytes.buffer);
+    if (!soundOn || state.cheer !== cheer) return;
+    const voice = audio.createBufferSource(), gain = audio.createGain();
+    voice.buffer = buffer;
+    gain.gain.value = 0.36;
+    voice.connect(gain).connect(output);
+    voice.start();
+  } catch { /* the caption still shows */ }
+}
+
 function toggleSound() {
   soundOn = !soundOn;
   $('sound').querySelector('span').textContent = soundOn ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', soundOn);
+  if (!soundOn) hush?.pause();
+  if (soundOn) sfx('pickup'); // a chirp confirms that sound works
 }
 
 /* ---------- Input ---------- */
@@ -1013,7 +1140,6 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
 
 $('levels').addEventListener('change', e => setLevel(e.target.value));
 $('play').addEventListener('click', () => {
-  wakeAudio();
   if (state.mode === 'paused') togglePause(); else startGame();
 });
 // Act on press, not click: a second finger never produces a click while the first one drags.
@@ -1023,7 +1149,7 @@ for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound',
   $(id).addEventListener('pointerup', () => $(id).blur());
 }
 addEventListener('blur', () => { if (state.mode === 'play') togglePause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state.mode === 'play') togglePause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) hush?.pause(); if (document.hidden && state.mode === 'play') togglePause(); });
 new ResizeObserver(() => {
   const title = state.mode === 'title';
   fit(title);

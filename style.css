@@ -130,11 +130,11 @@ canvas {
 #panel.over #text { margin: 4px 0 12px; font-size: 17px; }
 #panel.over #keys, #panel.over small { display: none; }
 /* Flat like the buttons below them. On looks like the chosen level, off is plain white. */
-#hsm, #voice { flex: none; width: 62px; min-height: 46px; padding: 0; background: #fff; box-shadow: inset 0 0 0 2px #9db8c9; }
-#hsm svg, #voice svg { display: block; width: auto; height: 26px; margin: auto; filter: grayscale(1); opacity: .4; }
-@media (hover: hover) { #hsm:hover, #voice:hover { background: #eef5fa; } }
-#hsm[aria-pressed=true], #voice[aria-pressed=true] { background: #cfe4f6; box-shadow: inset 0 0 0 3px var(--blue); }
-#hsm[aria-pressed=true] svg, #voice[aria-pressed=true] svg { filter: none; opacity: 1; }
+#hsm, #voice, #music { flex: none; width: 62px; min-height: 46px; padding: 0; background: #fff; box-shadow: inset 0 0 0 2px #9db8c9; }
+#hsm svg, #voice svg, #music svg { display: block; width: auto; height: 26px; margin: auto; filter: grayscale(1); opacity: .4; }
+@media (hover: hover) { #hsm:hover, #voice:hover, #music:hover { background: #eef5fa; } }
+#hsm[aria-pressed=true], #voice[aria-pressed=true], #music[aria-pressed=true] { background: #cfe4f6; box-shadow: inset 0 0 0 3px var(--blue); }
+#hsm[aria-pressed=true] svg, #voice[aria-pressed=true] svg, #music[aria-pressed=true] svg { filter: none; opacity: 1; }
 #start { display: flex; gap: 12px; }
 #new { min-height: 56px; padding: 0 28px; background: #0f3763; font-size: 20px; }
 #new:hover { background: #123f77; }
@@ -167,7 +167,7 @@ nav button { white-space: nowrap; }
 }
 @media (max-width: 900px) {
   body:not(.phone) #system button { position: relative; width: 46px; }
-  body:not(.phone) #system span { position: absolute; clip-path: inset(50%); }
+  body:not(.phone) #system span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
   body:not(.phone) #system svg { display: block; }
 }
 /* Phone: scores and Home above the field, the buttons used in play below it. */
@@ -183,7 +183,7 @@ nav button { white-space: nowrap; }
 .phone #mood { margin-left: auto; }
 .phone #mood svg { width: 32px; height: 32px; }
 .phone #home { flex: none; width: 44px; padding: 0; }
-.phone #home span { position: absolute; clip-path: inset(50%); }
+.phone #home span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
 .phone #home svg { display: block; margin: auto; }
 .phone #home:disabled { display: none; }
 .phone:has(#home:enabled) #bestBox { display: none; } /* Home takes this spot during a run */
@@ -192,15 +192,16 @@ nav button { white-space: nowrap; }
 .phone #field { flex: 1; }
 .phone #zeroize { min-width: 80px; }
 .phone #sound, .phone #pause { position: relative; flex: none; width: 50px; }
-.phone #sound span, .phone #pause span { position: absolute; clip-path: inset(50%); }
+.phone #sound span, .phone #pause span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
 .phone #sound svg, .phone #pause svg { display: block; margin: auto; }
 .phone #panel { padding: 18vh 14px 0; }
 .phone #panel.title { padding-top: 25vh; }
 .phone #panel.solid { padding-top: 0; }
 .phone #panel.title #text { display: none; }
 .phone #levels { gap: 8px; margin: 14px 0 12px; }
-.phone #greet { width: 340px; max-width: 100%; }
-.phone #name { flex: 1; width: 0; }
+.phone #greet { gap: 7px; width: 340px; max-width: 100%; }
+.phone #greet button { width: 52px; }
+.phone #name { flex: 1; width: 0; padding: 0 6px; }
 .phone #greet { margin-bottom: 0; }
 .phone #start { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; width: 340px; max-width: 100%; margin-top: 12px; }
 .phone #start button { padding: 0 8px; white-space: nowrap; }
@@ -245,7 +246,7 @@ nav button { white-space: nowrap; }
   #guide, #top, #new { min-height: 44px; }
   #greet { margin-bottom: 8px; }
   #name { height: 40px; }
-  #hsm, #voice { min-height: 40px; }
+  #hsm, #voice, #music { min-height: 40px; }
   #keys { margin-top: 6px; }
 }
 @media (max-height: 720px) {
@@ -262,8 +263,9 @@ nav button { white-space: nowrap; }
 @media (max-width: 359px) {
   .phone header { gap: 8px; padding-inline: 8px; }
   .phone #levels label { width: 94px; }
-  .phone #name { padding: 0 6px; font-size: 16px; }
-  .phone #hsm, .phone #voice { width: 54px; }
+  .phone #name { padding: 0 2px; font-size: 16px; }
+  .phone #greet { gap: 5px; }
+  .phone #greet button { width: 46px; }
   .phone #zeroize { min-width: 66px; }
   .phone #powers button { font-size: 14px; }
   .phone #sound, .phone #pause { width: 44px; }

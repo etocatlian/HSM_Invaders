@@ -317,12 +317,13 @@ function withName(text) {
   return state.name ? text.replace(/!$/, () => `, ${state.name}!`) : text;
 }
 // The two switches on the start page: the friendly u.trust after each wave, and its voice.
-const greeting = { hsm: true, voice: true };
+const greeting = { hsm: true, voice: true, music: true };
 function setGreeting(key, on) {
   greeting[key] = on;
   save(`hsm-invaders-${key}`, on ? 'on' : 'off');
   $('hsm').setAttribute('aria-pressed', greeting.hsm);
   $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
+  $('music').setAttribute('aria-pressed', greeting.music);
 }
 function setName(value) {
   state.name = value.replace(/\s+/g, ' ').trim();
@@ -1595,6 +1596,23 @@ function speak(cheer) {
   gain.gain.value = 0.5;
   voice.connect(gain).connect(output);
   voice.start();
+  music?.duck(cheer.voice.duration);
+}
+
+// The home page, the game and the high scores each have their own version of the tune. A pause is silent.
+let music = null;
+const TUNES = { title: 'home', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
+// Drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
+const musicFeel = () => (state.mode === 'play'
+  ? { drums: !!state.boss || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
+  : { drums: scoresOpen(), quick: 1 });
+function updateMusic() {
+  const tune = soundOn && greeting.music && audio?.state === 'running' ? TUNES[state.mode] : undefined;
+  if (music?.name !== tune) {
+    music?.stop();
+    music = tune ? playMusic(audio, output, tune, musicFeel) : null;
+  }
+  music?.tick();
 }
 
 function toggleSound() {
@@ -1660,7 +1678,7 @@ $('new').addEventListener('click', startGame);
 $('guide').addEventListener('click', openGuide);
 $('name').addEventListener('input', e => setName(e.target.value));
 // The voice keeps its own setting while the u.trust is off. Choosing the voice then brings both back.
-$('hsm').addEventListener('click', () => setGreeting('hsm', !greeting.hsm));
+for (const key of ['hsm', 'music']) $(key).addEventListener('click', () => setGreeting(key, !greeting[key]));
 $('voice').addEventListener('click', () => {
   const on = !(greeting.hsm && greeting.voice);
   if (on) setGreeting('hsm', true);
@@ -1716,6 +1734,7 @@ function frame(now) {
   draw();
   if (scoresOpen()) drawChase();
   hud();
+  updateMusic();
   requestAnimationFrame(frame);
 }
 addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); showTitle(); } });
@@ -1723,7 +1742,7 @@ addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); 
 setLevel(load('hsm-invaders-level'));
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
-for (const key of ['hsm', 'voice']) setGreeting(key, load(`hsm-invaders-${key}`) !== 'off');
+for (const key of Object.keys(greeting)) setGreeting(key, load(`hsm-invaders-${key}`) !== 'off');
 fit(true);
 showTitle();
 checkTurn();

@@ -246,17 +246,23 @@ function moveGroup(dt) {
   for (const e of state.enemies) {
     e.t += dt; e.flash -= dt;
     const hx = g.x + e.hx, hy = g.y + e.hy + Math.sin(e.t * 2) * 3;
-    if (e.mode === 'rank') { e.x = hx; e.y = hy; if (hy > H - 105) breached = true; }
+    // The fleet keeps sinking while a unit is away, so its place in the ranks counts, not where it is.
+    if (e.mode !== 'dive' && hy > H - 105) breached = true;
+    if (e.mode === 'rank') { e.x = hx; e.y = hy; }
     else if (e.mode === 'dive') {
       e.y += (170 + state.wave * 8) * lv.pace * dt;
       e.x += clamp(p.x - e.x, -110, 110) * dt * 0.9 + Math.sin(e.t * 5) * 90 * dt;
       e.x = clamp(e.x, e.w / 2, W - e.w / 2);
       if (state.field && inField(e)) { damage(e, 9); buzz(e.x, e.y); }
       else if (hits(e, p)) { damage(e, 9); hurt(); }
-      if (e.y > H + 30) { e.mode = 'return'; e.y = -40; }
+      if (e.y > H + 30) { e.mode = 'return'; e.back = 0; e.fromX = e.x; }
     } else {
-      e.x += (hx - e.x) * Math.min(1, dt * 3); e.y += (hy - e.y) * Math.min(1, dt * 3);
-      if (Math.abs(e.y - hy) < 3 && Math.abs(e.x - hx) < 6) e.mode = 'rank';
+      // Glide home on a fixed timer: the place is moving, so chasing it might never catch up.
+      e.back = Math.min(1, e.back + dt / 1.2);
+      const k = e.back * e.back * (3 - 2 * e.back);
+      e.x = e.fromX + (hx - e.fromX) * k;
+      e.y = -40 + (hy + 40) * k;
+      if (e.back === 1) e.mode = 'rank';
     }
   }
   state.enemies = state.enemies.filter(e => e.hp > 0);

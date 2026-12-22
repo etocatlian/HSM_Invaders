@@ -26,7 +26,10 @@ header {
 }
 header p { margin: 0; white-space: nowrap; }
 header b { font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; margin-left: 4px; }
-nav { margin-left: auto; display: flex; gap: 8px; }
+nav { display: flex; gap: 8px; }
+#powers { margin-left: auto; }
+header { column-gap: 24px; }
+#powers + #system { margin-left: -16px; }
 button {
   font: inherit;
   font-weight: 600;
@@ -76,17 +79,35 @@ small { margin-top: 8px !important; font-size: 13px; color: #3b5261; max-width: 
 #field.on { box-shadow: 0 0 0 2px #fff, 0 0 18px 6px #7fd0ff; }
 #field.on i { background: #0a86e8; }
 @media (max-width: 1080px) {
-  header { flex-wrap: wrap; }
-  nav { width: 100%; }
-  #field { flex: 1; }
+  body:not(.phone) header { flex-wrap: wrap; }
+  body:not(.phone) #powers { order: 1; width: 100%; }
+  body:not(.phone) #field { flex: 1; }
+  body:not(.phone) #powers + #system { margin-left: auto; }
 }
-@media (max-width: 640px) {
-  header { flex-wrap: wrap; gap: 2px 14px; padding: 6px 12px; font-size: 14px; }
-  header b { font-size: 17px; }
-  nav { flex-wrap: wrap; }
-  #field { flex: 1 0 100%; }
-  nav button { flex: 1; padding: 0 8px; min-height: 44px; }
+/* Phone: scores and system buttons above the field, powers below it. */
+.phone header { gap: 14px; padding: 6px 10px; }
+.phone header p { font-size: 13px; line-height: 1.2; }
+.phone header b { display: block; margin: 0; font-size: 18px; }
+.phone #bestBox { display: none; }
+.phone #system { margin-left: auto; gap: 6px; }
+.phone #system button { white-space: nowrap; padding: 0 11px; font-size: 14px; }
+.phone #powers { margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--blue); }
+.phone #powers button { min-height: 54px; padding: 0 10px; font-size: 15px; line-height: 1.2; }
+.phone #field { flex: 1; }
+.phone #panel { padding: 20vh 18px 0; }
+.phone #panel.solid { padding-top: 0; }
+.phone #text { font-size: 17px; }
+#turn {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  margin: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background: var(--ice);
 }
+#turn b { font-size: 28px; font-weight: 800; }
 @media (max-height: 520px) {
   header { padding-block: 3px; column-gap: 18px; }
   header p { line-height: 1; }
@@ -95,4 +116,12 @@ small { margin-top: 8px !important; font-size: 13px; color: #3b5261; max-width: 
   #text { margin: 4px 0 8px; font-size: 16px; }
   #play { min-height: 44px; }
   #keys { margin-top: 6px; }
+}
+@media (max-height: 640px) {
+  .phone #panel, .phone #panel.solid { padding-top: 0; background: rgb(220 235 243 / .85); }
+  .phone #text { font-size: 16px; }
+}
+@media (max-width: 359px) {
+  .phone header { gap: 10px; }
+  .phone #system button { padding: 0 8px; }
 }

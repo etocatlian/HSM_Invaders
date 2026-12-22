@@ -12,7 +12,6 @@ const touchFirst = matchMedia('(pointer: coarse)').matches;
 
 const BLUE = '#1d62b5';
 const SEALS = 3;            // lives
-const ZEROIZE_COST = 18;    // kills needed to charge the Zeroize blast
 const BOSS_EVERY = 5;
 
 // Units take one to three hits. The screen colour shows how many are left.
@@ -35,6 +34,24 @@ const PICKUPS = {
 
 // Field size in game units. It follows the screen's shape and is fixed during a run.
 let W = 960, H = 600, scale = 1, backdrop = null;
+
+// Desktops play on a wide field, phones on a tall one with bigger, fewer units. Tablets follow
+// the way they are held. Adding #phone or #desktop to the address previews either layout.
+// zeroize is the number of kills that charge the blast.
+const LAYOUTS = {
+  desktop: { cols: () => (W >= 940 ? 7 : 6), pitch: 120, zeroize: 18, field: a => [Math.round(clamp(600 * a, 800, 1200)), 600] },
+  tablet: { cols: () => 4, pitch: 114, zeroize: 14, field: a => [540, Math.round(clamp(540 / a, 700, 900))] },
+  phone: { cols: () => 3, pitch: 112, zeroize: 10, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
+};
+let layout = LAYOUTS.desktop;
+
+function detectLayout(aspect) {
+  const forced = location.hash.slice(1);
+  if (forced === 'phone' || forced === 'desktop') return LAYOUTS[forced];
+  if (!touchFirst) return LAYOUTS.desktop;
+  if (Math.min(screen.width, screen.height) < 600) return LAYOUTS.phone;
+  return aspect < 1 ? LAYOUTS.tablet : LAYOUTS.desktop;
+}
 
 const state = { mode: 'title', time: 0, wave: 1, score: 0, best: loadBest() };
 const input = { left: false, right: false, fire: false, pointerX: null };
@@ -64,7 +81,7 @@ const FORMATIONS = [
   { rows: 3, has: () => true },
   { rows: 4, has: (c, r, mid) => Math.abs(c - mid) >= r - 1.6 && Math.abs(c - mid) <= r + 1.6 },
   { rows: 5, has: (c, r) => (c + r) % 2 === 0 },
-  { rows: 5, has: (c, r, mid) => Math.abs(c - mid) + Math.abs(r - 2) * 1.2 <= mid + 0.5 },
+  { rows: 5, has: (c, r, mid) => Math.abs(c - mid) + Math.abs(r - 2) * 1.2 <= Math.max(mid, 2) + 0.5 },
 ];
 
 function startWave(n) {
@@ -80,8 +97,7 @@ function startWave(n) {
     return;
   }
   const f = FORMATIONS[(n - 1 - Math.floor(n / BOSS_EVERY)) % FORMATIONS.length];
-  const cols = W >= 940 ? 7 : W >= 700 ? 6 : 4;
-  const pitch = W < 700 ? 114 : 120;
+  const cols = layout.cols(), pitch = layout.pitch;
   const mid = (cols - 1) / 2;
   for (let r = 0; r < f.rows; r++) for (let c = 0; c < cols; c++) {
     if (!f.has(c, r, mid)) continue;
@@ -291,7 +307,7 @@ function damage(e, n) {
   burst(e.x, e.y, 14, MAKERS[e.maker].spark);
   sfx('break');
   if (state.mode !== 'play') return;
-  state.charge = Math.min(ZEROIZE_COST, state.charge + 1);
+  state.charge = Math.min(layout.zeroize, state.charge + 1);
   const points = POINTS[e.max - 1] * (e.mode === 'dive' ? 2 : 1);
   addScore(points);
   state.floats.push({ x: e.x, y: e.y, text: `+${points}`, life: 0.8 });
@@ -354,11 +370,11 @@ function hurt(unblockable) {
   saveBest();
   state.mode = 'over';
   state.field = false;
-  showPanel('Tamper detected', `You reached wave ${state.wave} with ${state.score.toLocaleString()} points.${record ? '\nThat is a new best score.' : ''}`, 'Play again', true);
+  showPanel('Tamper detected', `You reached wave ${state.wave} with ${state.score.toLocaleString()} points.\n${record ? 'That is a new best score.' : `Your best is ${state.best.toLocaleString()}.`}`, 'Play again', true);
 }
 
 function zeroize() {
-  if (state.mode !== 'play' || state.charge < ZEROIZE_COST) return;
+  if (state.mode !== 'play' || state.charge < layout.zeroize) return;
   state.blast = 1;
   state.shake = 1;
   state.cards = [];
@@ -678,7 +694,7 @@ function draw() {
   if (state.bannerTime > 0 && state.banner && state.mode === 'play') {
     ctx.globalAlpha = Math.min(1, state.bannerTime * 2);
     ctx.font = `800 ${W < 700 ? 46 : 60}px Saira, sans-serif`;
-    ctx.fillText(state.banner, W / 2, H * 0.62);
+    ctx.fillText(state.banner, W / 2, H * 0.62, W - 32);
     ctx.globalAlpha = 1;
   }
 }
@@ -702,7 +718,7 @@ function hud() {
     setText('seals', '◆'.repeat(n) + '◇'.repeat(SEALS - n));
     $('seals').setAttribute('aria-label', n);
   }
-  const fill = state.charge / ZEROIZE_COST;
+  const fill = state.charge / layout.zeroize;
   if (shown.fill !== fill) {
     shown.fill = fill;
     $('zeroize').style.setProperty('--fill', fill);
@@ -754,12 +770,26 @@ function togglePause() {
   }
 }
 
+// On phones the two powers sit under the field, in reach of a thumb.
+function placeControls() {
+  const phone = layout === LAYOUTS.phone;
+  if (document.body.classList.toggle('phone', phone)) document.body.append($('powers'));
+  else document.querySelector('header').insertBefore($('powers'), $('system'));
+}
+
+function checkTurn() {
+  const sideways = touchFirst && layout === LAYOUTS.phone && innerWidth > innerHeight && (screen.orientation?.type || '').startsWith('landscape');
+  $('turn').hidden = !sideways;
+  if (sideways && state.mode === 'play') togglePause();
+}
+
 function fit(reshape) {
   const box = canvas.parentElement.getBoundingClientRect();
   const aspect = box.width / Math.max(1, box.height);
   if (reshape) {
-    if (aspect >= 1) { H = 600; W = Math.round(clamp(600 * aspect, 800, 1200)); }
-    else { W = 540; H = Math.round(clamp(540 / aspect, 700, 1100)); }
+    layout = detectLayout(aspect);
+    [W, H] = layout.field(aspect);
+    placeControls();
   }
   const css = Math.min(box.width / W, box.height / H);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -868,6 +898,7 @@ new ResizeObserver(() => {
   const title = state.mode === 'title';
   fit(title);
   if (title) showTitle();
+  checkTurn();
 }).observe(canvas.parentElement);
 
 /* ---------- Loop ---------- */
@@ -885,8 +916,10 @@ function frame(now) {
   hud();
   requestAnimationFrame(frame);
 }
+addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); showTitle(); } });
 
 fit(true);
 showTitle();
+checkTurn();
 if (calm) for (let i = 0; i < 240; i++) update(STEP); // a settled still for the title
 requestAnimationFrame(frame);

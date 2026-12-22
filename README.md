@@ -15,6 +15,10 @@ It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a 
 | Pause | P or Esc | Pause button |
 | Sound | M | Sound button |
 
+## Desktop and phone
+
+The game picks its layout from the device. Desktops play on a wide field with six or seven units per row. Phones play upright on a field shaped to the screen, with three larger units per row and the power buttons under the thumb. Tablets follow the way they are held. Add `#phone` or `#desktop` to the address to preview either layout.
+
 ## How it plays
 
 - You have three tamper seals. A smart card, a key, a diving unit or a formation reaching the floor breaks one.

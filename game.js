@@ -31,7 +31,7 @@ const MAKERS = {
 
 // The Marvell card crosses above the fleet from right to left. The crossing takes the same time
 // on every screen, so it glides slower on a narrow phone. It pays 10 times as much as a Luna.
-const MARVELL = { crossing: 7, first: [5, 11], again: [14, 24], hits: 3, face: '#e8855c', points: 10 * MAKERS.luna.points, spark: '#e8855c' };
+const MARVELL = { crossing: 7, first: [2, 4.5], again: [14, 24], hits: 3, face: '#e8855c', points: 10 * MAKERS.luna.points, spark: '#e8855c' };
 
 // The Utimaco Marketing Distortion Field: seconds of full power, and seconds to recharge.
 const FIELD = { drain: 8, refill: 18, rx: 94, ry: 80 };
@@ -41,6 +41,7 @@ const PICKUPS = {
   tenant: { label: 'Multi-tenant', color: '#1d62b5', time: 9 },
   tps: { label: 'High TPS', color: '#0c7f86', time: 9 },
   pqc: { label: 'PQC shield', color: '#a33b76', time: 0 },
+  spare: { label: 'Spare cHSMs', color: '#237a3b', time: 0, gives: 3 },
 };
 
 // Field size in game units. It follows the screen's shape and is fixed during a run.
@@ -76,6 +77,72 @@ function load(key) {
 function save(key, value) {
   try { localStorage.setItem(key, value); } catch { /* private mode */ }
 }
+// The ten highest scores on this device, best first. Names never leave the browser.
+const TOP = 10;
+function loadScores() {
+  try {
+    const list = JSON.parse(load('hsm-invaders-scores'));
+    return Array.isArray(list) ? list.filter(s => s && s.score > 0).slice(0, TOP) : [];
+  } catch { return []; }
+}
+// Adds a finished run and returns its entry, or null if it didn't make the list.
+function addHighScore(run, list) {
+  if (!run.score) return null;
+  const entry = { name: state.name || '', score: run.score, wave: run.wave, level: run.level, date: new Date().toISOString() };
+  const at = list.findIndex(s => s.score < entry.score);
+  list.splice(at < 0 ? list.length : at, 0, entry);
+  list.length = Math.min(list.length, TOP);
+  save('hsm-invaders-scores', JSON.stringify(list));
+  return list.includes(entry) ? entry : null;
+}
+// The high score screen fills the window, after a game ('over') and from the start page ('scores').
+// Pressing anywhere closes it, but not at once: players are often still tapping when a game ends.
+let openedAt = 0;
+function openScores(mode, title, text) {
+  state.mode = mode;
+  Object.assign(chase, { pass: calm ? CHASES.length - 1 : 0, t: 0 });
+  document.body.classList.add('reading');
+  document.body.classList.remove('ready');
+  showPanel(title, text, 'Play', true);
+  openedAt = performance.now();
+  setTimeout(() => { if (state.mode === mode) document.body.classList.add('ready'); }, mode === 'over' ? 1500 : 0);
+}
+const scoresOpen = () => state.mode === 'over' || state.mode === 'scores';
+function closeScores(calmFor) {
+  if (state.mode === 'over' && performance.now() - openedAt < calmFor) return;
+  document.body.classList.remove('reading', 'ready');
+  document.activeElement?.blur();
+  fit(true);
+  showTitle();
+}
+function showScores(list, mine) {
+  $('none').hidden = list.length > 0;
+  $('scores').tBodies[0].replaceChildren(...list.map((s, i) => {
+    const row = document.createElement('tr');
+    const cell = text => { const td = row.insertCell(); td.textContent = text; return td; };
+    cell(i + 1);
+    const name = cell(s === mine ? '' : s.name || 'No name');
+    cell(Number(s.score).toLocaleString());
+    const day = new Date(s.date);
+    cell(isNaN(day) ? '' : day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+    if (s === mine) { // the new entry: filled with the name from the start page, and pressing it edits it
+      row.className = 'mine';
+      const box = $('name').cloneNode();
+      box.id = 'myName';
+      box.value = s.name;
+      box.enterKeyHint = 'done';
+      box.addEventListener('input', () => {
+        $('name').value = box.value;
+        setName(box.value);
+        s.name = state.name;
+        save('hsm-invaders-scores', JSON.stringify(list));
+      });
+      name.append(box);
+    }
+    return row;
+  }));
+}
+
 function saveBest() {
   if (state.score <= state.best) return;
   state.best = state.score;
@@ -95,7 +162,7 @@ function setLevel(name) {
 
 function resetWorld() {
   Object.assign(state, {
-    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0,
+    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0, marvellShown: false,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
     player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, tenant: 0, tps: 0 },
     field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
@@ -140,6 +207,7 @@ function startWave(n) {
   }
   const reach = Math.max(...state.enemies.map(e => Math.abs(e.hx))) + 52 * size;
   state.marvellIn = rand(...MARVELL.first);
+  state.marvellShown = false;
   state.group = { x: W / 2, y: -rows * 44 * size, phase: 0, amp: Math.max(16, W / 2 - reach - 14), total: state.enemies.length };
   p.safe = Math.max(p.safe, 1);
   say(`Wave ${n}`);
@@ -148,6 +216,7 @@ function startWave(n) {
 function say(text) { state.banner = text; state.bannerTime = 1.8; }
 
 function startGame() {
+  if (held) addHighScore(held.state, loadScores()); // the waiting run ends here
   held = null;
   fit(true);
   resetWorld();
@@ -165,9 +234,9 @@ function goHome() {
   if (state.mode === 'play' || state.mode === 'paused') {
     saveBest();
     held = { state: { ...state }, layout, W, H };
-  } else if (state.mode !== 'over') return;
-  fit(true);
-  showTitle();
+    fit(true);
+    showTitle();
+  }
 }
 function resumeHeld() {
   const { name } = state; // may have been changed on the home page
@@ -252,8 +321,8 @@ const greeting = { hsm: true, voice: true };
 function setGreeting(key, on) {
   greeting[key] = on;
   save(`hsm-invaders-${key}`, on ? 'on' : 'off');
-  $(key).setAttribute('aria-pressed', on);
-  $('voice').disabled = !greeting.hsm; // nobody there to talk
+  $('hsm').setAttribute('aria-pressed', greeting.hsm);
+  $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
 }
 function setName(value) {
   state.name = value.replace(/\s+/g, ' ').trim();
@@ -357,7 +426,13 @@ function moveBoss(b, dt) {
 function moveMarvell(dt) {
   const m = state.marvell;
   if (!m) {
-    if (!state.enemies.length || (state.marvellIn -= dt) > 0) return;
+    // The first pass comes after a few seconds, or once half the fleet is gone. If the whole fleet
+    // goes at once, the card still glides past while the wave ends, so no regular wave is without it.
+    if (state.boss || (state.marvellShown && !state.enemies.length)) return;
+    state.marvellIn -= dt;
+    const hurry = !state.marvellShown && state.enemies.length <= state.group.total / 2;
+    if (state.marvellIn > 0 && !hurry) return;
+    state.marvellShown = true;
     state.marvell = { x: W + 70, y: 36, w: 128, h: 42, fire: 0.9, hp: MARVELL.hits, t: 0, flash: 0 };
     sfx('glide');
     return;
@@ -449,7 +524,7 @@ function damage(e, n) {
   state.sinceDrop++;
   if (state.sinceDrop > 11 || Math.random() < 0.05) {
     state.sinceDrop = 0;
-    const kinds = Object.keys(PICKUPS);
+    const kinds = Object.keys(PICKUPS).filter(k => k !== 'spare' || state.player.chsms < CHSMS);
     state.pickups.push({ x: e.x, y: e.y, w: 34, h: 34, kind: kinds[Math.floor(Math.random() * kinds.length)] });
   }
 }
@@ -484,8 +559,14 @@ function movePickups(p, dt) {
     if (!hits(k, p)) continue;
     k.gone = true;
     const def = PICKUPS[k.kind];
-    if (k.kind === 'pqc') p.shield = true; else p[k.kind] = def.time;
-    state.floats.push({ x: p.x, y: p.y - 34, text: def.label, life: 1.3 });
+    let text = def.label;
+    if (k.kind === 'pqc') p.shield = true;
+    else if (k.kind === 'spare') {
+      const gain = Math.min(def.gives, CHSMS - p.chsms);
+      p.chsms += gain;
+      if (gain) text = `+${gain} cHSM${gain > 1 ? 's' : ''}`;
+    } else p[k.kind] = def.time;
+    state.floats.push({ x: p.x, y: p.y - 34, text, life: 1.3 });
     sfx('pickup');
   }
   state.pickups = state.pickups.filter(k => !k.gone && k.y < H + 30);
@@ -503,9 +584,10 @@ function hurt(unblockable) {
   if (p.chsms > 0) return;
   const record = state.score > state.best;
   saveBest();
-  state.mode = 'over';
+  const list = loadScores();
+  showScores(list, addHighScore(state, list));
   state.field = false;
-  showPanel('Tamper detected', `You reached wave ${state.wave} with ${state.score.toLocaleString()} points.\n${record ? 'That is a new best score.' : `Your best is ${state.best.toLocaleString()}.`}`, 'Play again', true);
+  openScores('over', 'Tamper detected', `You reached wave ${state.wave} with ${state.score.toLocaleString()} points.\n${record ? 'That is a new best score.' : `Your best is ${state.best.toLocaleString()}.`}`);
 }
 
 function zeroize() {
@@ -609,7 +691,7 @@ function drawFace(c, e, x, y, w, h, { face } = MAKERS[e.maker]) {
   box(c, x, y, w, h, 1.5, e.off ? '#14161a' : face);
   if (e.off) return;
   const blink = !calm && e.t % 4 < 0.14;
-  const look = Math.round(clamp((state.player.x - e.x) / 150, -1, 1)); // the player is down left, below or down right
+  const look = e.look ?? Math.round(clamp((state.player.x - e.x) / 150, -1, 1)); // the player is down left, below or down right
   const mid = x + w / 2;
   c.fillStyle = '#1c1f26';
   for (const lean of [1, -1]) {
@@ -767,6 +849,7 @@ function drawPickup(c, k) {
   if (k.kind === 'tenant') for (const d of [-6, 0, 6]) diamond(c, k.x + d, k.y + Math.abs(d) * 0.4, 2.6, 4.5, '#fff');
   if (k.kind === 'tps') for (const d of [-5, 0, 5]) diamond(c, k.x, k.y + d, 5, 3, '#fff');
   if (k.kind === 'pqc') { diamond(c, k.x, k.y, 9, 9, '#fff'); diamond(c, k.x, k.y, 5.5, 5.5, color); }
+  if (k.kind === 'spare') { box(c, k.x - 7.5, k.y - 2, 15, 4, 1, '#fff'); box(c, k.x - 2, k.y - 7.5, 4, 15, 1, '#fff'); }
 }
 
 // The congratulating u.trust: a close-up with its display as the face, and a speech bubble.
@@ -817,6 +900,13 @@ function drawCheer(c, { text, t, track, mood }) {
   c.translate(move * slide, move * (-open * 7 - hop + Math.sin(t * 4) * 1.5));
   c.translate(0, 38); c.scale(1 - move * open * 0.03, 1 + move * open * 0.08); c.translate(0, -38);
   c.rotate(move * (tilt + wiggle * 0.06));
+  drawFriend(c, t, { open, wide, done, talking: said > 0 && said < length, said, mood });
+  c.restore();
+}
+
+// The friendly u.trust: a bigger box whose whole display is its face.
+function drawFriend(c, t, face) {
+  const { open } = face;
   box(c, -92, -34, 184, 72, 6, '#14181c');
   box(c, -92, -34, 184, 6, 4, '#59646d');
   for (const x of [-88, 83]) box(c, x, -22, 5, 48, 2.5, '#8c98a1');
@@ -833,8 +923,7 @@ function drawCheer(c, { text, t, track, mood }) {
   c.fillText('u.trust', -44, 4);
   box(c, -5, -24, 82, 54, 5, '#8c98a1');
   box(c, -2, -21, 76, 48, 3, '#2f5cf0');
-  drawHappyFace(c, t, { open, wide, done, talking: said > 0 && said < length, said, mood });
-  c.restore();
+  drawHappyFace(c, t, face);
 }
 
 // Every wave uses the next of these routines, so the same one never comes twice in a row.
@@ -1058,6 +1147,7 @@ const GUIDE = {
     ['tenant', `Three shots at once for ${PICKUPS.tenant.time} seconds`],
     ['tps', `Rapid fire for ${PICKUPS.tps.time} seconds`],
     ['pqc', 'Absorbs one hit'],
+    ['spare', `Gives back up to ${PICKUPS.spare.gives} lost cHSMs`],
   ],
   use: [
     [drawFieldIcon, `Utimaco Marketing Distortion Field${keyHint('F')}`, `Force field that destroys projectiles for ${FIELD.drain} seconds`],
@@ -1065,8 +1155,8 @@ const GUIDE = {
   ],
 };
 // Rows of the tour: phones stack the four parts, wide screens pair them in two columns.
-const GUIDE_TALL = { h: 720, title: 30, shoot: [0, 90, 62], avoid: [264, 299], catch: [366, 402, 47], use: [540, 578, 50], foot: 694 };
-const GUIDE_WIDE = { h: 600, title: 40, shoot: [100, 152, 72], avoid: [372, 424], catch: [100, 150, 60], use: [340, 394, 66], foot: 566 };
+const GUIDE_TALL = { h: 720, title: 30, shoot: [0, 90, 62], avoid: [262, 296], catch: [356, 390, 43], use: [556, 592, 48], foot: 696 };
+const GUIDE_WIDE = { h: 600, title: 40, shoot: [100, 152, 72], avoid: [372, 424], catch: [100, 146, 52], use: [350, 400, 62], foot: 566 };
 
 function drawFieldIcon(c) {
   c.scale(0.28, 0.28);
@@ -1146,7 +1236,7 @@ function drawGuide(c, t) {
   if (!tall) fade(6, () => write('Each hit costs one cHSM', left + half, (g.avoid[1] + 66) * spread, 16, 500, '#3b5261', 'center'));
 
   const row = (start, x, y, icon, name, what) => {
-    from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k, k); icon(c); });
+    from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c); });
     fade(start + 0.25, () => { write(name, x + 66, y - 10, 18); write(what, x + 66, y + 11, 15, 500, '#3b5261'); });
   };
   heading(6.2, 'Catch', right, g.catch[0], BLUE);
@@ -1180,6 +1270,7 @@ function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(backdrop, 0, 0);
   if (state.mode === 'guide') { ctx.setTransform(scale, 0, 0, scale, 0, 0); drawGuide(ctx, state.guide); return; }
+  if (scoresOpen()) return; // a quiet background for the list
   const jolt = calm ? 0 : state.shake * 5;
   ctx.setTransform(scale, 0, 0, scale, rand(-jolt, jolt) * scale, rand(-jolt, jolt) * scale);
   const p = state.player;
@@ -1194,20 +1285,18 @@ function draw() {
   for (const k of state.cards) drawCard(ctx, k);
   for (const k of state.pickups) drawPickup(ctx, k);
 
-  if (state.mode !== 'over') {
-    box(ctx, p.x - 58, p.y + 17, 116, 5, 2.5, 'rgb(16 32 44 / .22)');
-    ctx.globalAlpha = p.safe > 0 && state.mode === 'play' ? (calm ? 0.6 : 0.55 + 0.45 * Math.sin(state.time * 24)) : 1;
-    drawUtrust(ctx, p.x, p.y, p);
-    ctx.globalAlpha = 1;
-    if (p.shield) for (let i = 0; i < 12; i++) {
-      const a = state.time * 1.4 + i * TAU / 12;
-      diamond(ctx, p.x + Math.cos(a) * 76, p.y + Math.sin(a) * 28, 4.5, 4.5, PICKUPS.pqc.color);
-    }
-    if (state.field) drawField(ctx, p);
-    [['tenant', 0], ['tps', 6]].forEach(([k, dy]) => {
-      if (p[k] > 0) box(ctx, p.x - 60, p.y + 19 + dy, 120 * p[k] / PICKUPS[k].time, 4, 2, PICKUPS[k].color);
-    });
+  box(ctx, p.x - 58, p.y + 17, 116, 5, 2.5, 'rgb(16 32 44 / .22)');
+  ctx.globalAlpha = p.safe > 0 && state.mode === 'play' ? (calm ? 0.6 : 0.55 + 0.45 * Math.sin(state.time * 24)) : 1;
+  drawUtrust(ctx, p.x, p.y, p);
+  ctx.globalAlpha = 1;
+  if (p.shield) for (let i = 0; i < 12; i++) {
+    const a = state.time * 1.4 + i * TAU / 12;
+    diamond(ctx, p.x + Math.cos(a) * 76, p.y + Math.sin(a) * 28, 4.5, 4.5, PICKUPS.pqc.color);
   }
+  if (state.field) drawField(ctx, p);
+  [['tenant', 0], ['tps', 6]].forEach(([k, dy]) => {
+    if (p[k] > 0) box(ctx, p.x - 60, p.y + 19 + dy, 120 * p[k] / PICKUPS[k].time, 4, 2, PICKUPS[k].color);
+  });
   for (const s of state.sparks) {
     ctx.globalAlpha = Math.min(1, s.life * 3);
     diamond(ctx, s.x, s.y, s.size, s.size, s.color);
@@ -1236,6 +1325,66 @@ function draw() {
     ctx.fillText(state.banner, W / 2, H * 0.62, W - 32);
     ctx.globalAlpha = 1;
   }
+}
+
+// The chase on the high score screen, in the spirit of the breaks in old maze games.
+// Each pass runs the opposite way to the one before. In the last one the u.trust turns the tables.
+const CHASES = [['nshield'], ['luna'], ['marvell'], ['nshield', 'luna', 'marvell'], ['nshield', 'luna', 'marvell']];
+const CHASE = { floor: 80, friend: 0.56, step: 134, gap: 242 };
+const SCARED = { talk: 'curious', end: 'curious', grin: 'open' }, PROUD = { talk: 'star', end: 'star', grin: 'open' };
+const chase = { pass: 0, t: 0 };
+
+const chaseWidth = () => $('chase').clientWidth / $('chase').clientHeight * 90;
+function moveChase(dt) {
+  const enemies = CHASES[chase.pass % CHASES.length].length;
+  const distance = chaseWidth() + CHASE.gap + enemies * CHASE.step + 90;
+  chase.t += dt * Math.max(210, chaseWidth() / 4.6) / distance;
+  if (chase.t >= 1.06) { chase.t = 0; chase.pass++; }
+}
+function drawChase() {
+  const page = $('chase'), c = page.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(page.clientWidth * dpr), h = Math.round(page.clientHeight * dpr);
+  if (!w || !h) return;
+  if (page.width !== w || page.height !== h) { page.width = w; page.height = h; }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, w, h);
+  c.scale(h / 90, h / 90);
+
+  const width = chaseWidth(), turn = chase.pass % CHASES.length, who = CHASES[turn], brave = turn === CHASES.length - 1;
+  const way = chase.pass % 2 ? -1 : 1, t = state.time, move = calm ? 0 : 1;
+  const train = CHASE.gap + (who.length - 1) * CHASE.step;
+  const lead = calm ? (width + train) / 2 : -75 + chase.t * (width + train + 150);
+  // Along the run, measured from the edge they come in by. The one behind keeps nearly catching up.
+  const at = d => (way > 0 ? d : width - d);
+  const lunge = move * Math.sin(chase.t * 15) * 13;
+  const friend = brave ? lead - train + lunge : lead;
+  const foe = i => (brave ? lead - i * CHASE.step : lead - CHASE.gap - i * CHASE.step + lunge);
+
+  const runner = (d, bob, scared, paint) => {
+    const x = at(d), lift = 3 + move * Math.sin(t * 2.4 + bob) * 3; // the same gentle wobble as on How to play
+    c.save();
+    box(c, x - 46 + lift, CHASE.floor, 92 - lift * 2, 4, 2, 'rgb(16 32 44 / .2)');
+    c.translate(x, CHASE.floor - 22 - lift);
+    if (scared) for (let i = 0; i < 3; i++) { // drops of sweat fly off behind
+      const k = move * (t * 1.7 + i / 3 + bob) % 1;
+      c.globalAlpha = 1 - k;
+      disc(c, -way * (44 + k * 24), -20 - i * 5 - Math.sin(k * Math.PI) * 9, 2.6, '#3f9be8');
+    }
+    c.globalAlpha = 1;
+    c.rotate(move * way * (0.05 + Math.sin(t * 2.4 + bob + 1) * 0.03)); // leaning into the run
+    paint();
+    c.restore();
+  };
+  who.forEach((maker, i) => runner(foe(i), i * 1.3, brave, () => {
+    const e = { x: 0, y: 3, maker, t: t + i, flash: 0, look: way }; // hunting: eyes on the u.trust ahead
+    if (brave) e.look = -way;                                       // fleeing: eyes back over the shoulder
+    if (maker === 'marvell') { c.scale(0.88, 0.88); drawMarvell(c, e); } else drawEnemy(c, e);
+  }));
+  runner(friend, 0.6, !brave, () => {
+    c.scale(CHASE.friend, CHASE.friend);
+    const munch = move * Math.abs(Math.sin(t * 9));
+    drawFriend(c, t, { open: brave ? 0.4 + munch * 0.6 : munch * 0.8, wide: brave ? 1 : 0.1, done: brave ? 1 : 0, talking: true, said: t, mood: brave ? PROUD : SCARED });
+  });
 }
 
 /* ---------- Page: HUD, panel, sizing ---------- */
@@ -1286,8 +1435,13 @@ function showPanel(title, text, action, solid) {
     ? 'Drag to move and fire. Tap the buttons for the Distortion Field and Zeroize.'
     : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);
-  $('levels').hidden = state.mode === 'paused';
-  $('guide').hidden = $('greet').hidden = state.mode !== 'title';
+  $('levels').hidden = state.mode !== 'title';
+  $('scores').hidden = $('back').hidden = $('chase').hidden = !scoresOpen();
+  $('scores').caption.hidden = state.mode === 'scores'; // the title already says it
+  $('start').hidden = scoresOpen();
+  $('back').textContent = touchFirst ? 'Tap anywhere to go back' : 'Press anywhere to go back';
+  $('panel').classList.toggle('over', scoresOpen());
+  $('guide').hidden = $('top').hidden = $('greet').hidden = state.mode !== 'title';
   $('panel').classList.toggle('title', state.mode === 'title');
   $('panel').hidden = false;
   $('new').hidden = !(held && state.mode === 'title');
@@ -1457,7 +1611,12 @@ function toggleSound() {
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'fire', ArrowUp: 'fire' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.target === $('name')) { if (e.code === 'Enter' && !e.isComposing) playOrResume(); return; } // typing, not playing
+  if (e.target.matches?.('input[type=text]')) { // typing, not playing
+    if (e.code === 'Enter' && !e.isComposing) { if (e.target === $('name')) playOrResume(); else e.target.blur(); }
+    return;
+  }
+  // Keys used to steer and shoot wait longer, because they may still be held down from the game.
+  if (scoresOpen()) { if (!e.repeat && !['Tab', 'ShiftLeft', 'ShiftRight'].includes(e.code)) { e.preventDefault(); closeScores(KEYS[e.code] ? 3000 : 1500); } return; }
   if (state.mode === 'guide') { e.preventDefault(); if (!e.repeat) closeGuide(); return; }
   if (e.code === 'KeyM' && !e.repeat) toggleSound();
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
@@ -1501,10 +1660,31 @@ $('play').addEventListener('click', playOrResume);
 $('new').addEventListener('click', startGame);
 $('guide').addEventListener('click', openGuide);
 $('name').addEventListener('input', e => setName(e.target.value));
-for (const key of ['hsm', 'voice']) $(key).addEventListener('click', () => setGreeting(key, !greeting[key]));
+// The voice keeps its own setting while the u.trust is off. Choosing the voice then brings both back.
+$('hsm').addEventListener('click', () => setGreeting('hsm', !greeting.hsm));
+$('voice').addEventListener('click', () => {
+  const on = !(greeting.hsm && greeting.voice);
+  if (on) setGreeting('hsm', true);
+  setGreeting('voice', on);
+});
+$('top').addEventListener('click', () => {
+  showScores(loadScores());
+  openScores('scores', 'High scores', '');
+});
 // Close on click, not press, so the same tap can't land on a button of the start page.
-document.querySelector('main').addEventListener('click', e => {
+// A press that began before the scores were ready, or that only leaves the name box, doesn't count.
+let pressCounts = true;
+const page = document.querySelector('main');
+page.addEventListener('pointerdown', () => {
+  pressCounts = !scoresOpen() || (document.activeElement?.id !== 'myName' && document.body.classList.contains('ready'));
+}, true);
+page.addEventListener('click', e => {
   if (state.mode === 'guide') { e.stopPropagation(); closeGuide(); }
+  else if (e.target.closest('.mine td:nth-child(2)')) $('myName').focus(); // anywhere on the name edits it
+  else if (scoresOpen()) {
+    e.stopPropagation();
+    if (pressCounts) closeScores(1500); else if (document.activeElement?.id === 'myName') document.activeElement.blur();
+  }
 }, true);
 // Act on press, not click: a second finger never produces a click while the first one drags.
 for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound', toggleSound], ['pause', togglePause], ['home', goHome]]) {
@@ -1531,9 +1711,11 @@ function frame(now) {
   while (bank >= STEP) {
     bank -= STEP;
     if (state.mode === 'guide') { state.guide += STEP; state.time += STEP; }
+    if (scoresOpen() && !calm) { state.time += STEP; moveChase(STEP); }
     if (state.mode === 'play' || (state.mode === 'title' && !calm)) update(STEP);
   }
   draw();
+  if (scoresOpen()) drawChase();
   hud();
   requestAnimationFrame(frame);
 }

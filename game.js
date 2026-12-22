@@ -460,8 +460,7 @@ function hitMarvell(n) {
   shatter(m);
   addScore(points);
   state.floats.push({ x: m.x, y: m.y + 8, text: `+${points.toLocaleString()}`, life: 1.6 });
-  sfx('boom');
-  sfx('bonus');
+  if (audio && soundOn) explode(audio, output, audio.currentTime);
 }
 
 // The card is cut into little triangles once, on a sheet. Each piece then flies off on its own.
@@ -1648,9 +1647,7 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   fieldOff: ['sine', 700, 130, 0.4, 0.1],
   zap: ['triangle', 1700, 380, 0.08, 0.06],
   glide: ['sine', 300, 620, 0.6, 0.07],
-  bonus: ['triangle', 420, 1680, 0.5, 0.13],
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
-  boom: ['sawtooth', 340, 30, 0.7, 0.15],
 };
 function sfx(name) {
   if (!audio || !soundOn || (state.mode === 'title' && name !== 'pickup')) return;
@@ -1665,6 +1662,42 @@ function sfx(name) {
   osc.connect(gain).connect(output);
   osc.start(t);
   osc.stop(t + secs);
+}
+// The Marvell's own sound: a crack, a deep thump, and then the pieces tinkling down.
+let rumble = null;
+function explode(audio, output, t) {
+  if (!rumble) {
+    rumble = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const d = rumble.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const part = (source, vol, at, secs) => {
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(vol, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + secs);
+    source.connect(gain).connect(output);
+  };
+  const noise = audio.createBufferSource(), dark = audio.createBiquadFilter();
+  noise.buffer = rumble;
+  dark.type = 'lowpass';
+  dark.frequency.setValueAtTime(7000, t);
+  dark.frequency.exponentialRampToValueAtTime(160, t + 0.75);
+  noise.connect(dark);
+  part(dark, 0.3, t, 0.85);
+  noise.start(t); noise.stop(t + 0.9);
+  const tone = (type, from, to, at, secs, vol) => {
+    const osc = audio.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + secs);
+    part(osc, vol, at, secs);
+    osc.start(at); osc.stop(at + secs);
+  };
+  tone('triangle', 210, 38, t, 0.5, 0.26);
+  for (let i = 0; i < 16; i++) {
+    const at = t + 0.12 + (i / 16) ** 1.3 * 1.1 + rand(0, 0.05), hz = 1500 * 2 ** (Math.floor(rand(0, 9)) / 5);
+    tone(i % 3 ? 'triangle' : 'square', hz, hz * 0.94, at, rand(0.05, 0.13), (i % 3 ? 0.05 : 0.018) * (1 - i / 22));
+  }
 }
 // A quarter second of silence, looped through an ordinary media element on touch devices. Phones that
 // lack navigator.audioSession then treat the game like a video, so Silent mode doesn't mute it.

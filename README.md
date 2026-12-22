@@ -2,7 +2,7 @@
 
 A browser arcade shooter set in a data centre. You are a u.trust rack appliance firing blue diamonds. The invaders are a mix of nShield and Luna appliances. nShields throw smart cards, and Lunas drop keys aimed at you. A Marvell PCIe card drops by now and then.
 
-It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser to play.
+It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser to play. **How to play** on the start page introduces the invaders, their projectiles, the bonuses and your two powers.
 
 ## Controls
 
@@ -24,24 +24,26 @@ The game picks its layout from the device. Desktops play on a wide field with si
 ## How it plays
 
 - You have 31 cHSMs. A smart card, a key, a diving unit or a formation reaching the floor costs one. The three diamonds in the top bar stand for 11, 10 and 10 of them, and drain from right to left. The last one turns red and pulses.
-- A unit's screen shows how many hits it has left: pale green is one, amber two and red three. Shooting a unit while it dives scores double.
-- Destroying units charges Zeroize, which clears every projectile and damages everything on screen.
+- An nShield takes 1 hit and pays 50 points. A Luna takes 2 hits and pays 100. Shooting a unit while it dives scores double.
+- Destroying units charges Zeroize, which clears every projectile, destroys every unit on screen and damages a full rack.
 - The Utimaco Marketing Distortion Field is a force field you turn on and off. It destroys every projectile and diving unit that touches it. Full power lasts 8 seconds, and it recharges in 18 seconds while off.
 - Pickups: Multi-tenant (triple shot), High TPS (rapid fire) and PQC shield (absorbs one hit).
-- From time to time a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. Shooting it down pays 10 times the points of the most valuable unit in the wave. It takes about 7 seconds to cross on any screen.
+- From time to time a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. It takes 3 hits and pays 1,000 points. It takes about 7 seconds to cross on any screen.
 - Every fifth wave is a full rack. Its units go dark as you damage it, and beating it restores a cHSM.
 
-After each wave a smiling u.trust fades in and congratulates you in a robot voice, with 24 different messages.
+The nShields, Lunas and the Marvell card keep an eye on you: their eyes and eyebrows turn to where you are.
+
+After each wave a talking u.trust fades in and congratulates you, with 17 different messages and six animations. Enter your name on the start page and it appears in the speech bubble. The name stays in your browser's local storage.
 
 ## Difficulty
 
-Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how fast the enemies move, how often they shoot and dive, and how soon tougher units appear. Your level and the best score for each one are kept in your browser's local storage.
+Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how fast the enemies move and how often they shoot and dive. Your level and the best score for each one are kept in your browser's local storage.
 
 ## Files
 
 - `index.html`: page, score bar and menus
 - `style.css`: page styles
-- `voice.js`: the congratulation messages and their voice clips, made with [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+- `voice.js`: the congratulation messages and their voice clips, made with the open [Kokoro](https://github.com/hexgrad/kokoro) voice model
 - `game.js`: simulation, drawing, sound and input. The difficulty levels are in `LEVELS` near the top.
 
 ## Notice

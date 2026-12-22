@@ -31,7 +31,7 @@ const MAKERS = {
 
 // The Marvell card crosses above the fleet from right to left. The crossing takes the same time
 // on every screen, so it glides slower on a narrow phone. It pays 10 times as much as a Luna.
-const MARVELL = { crossing: 7, first: [2, 4.5], again: [14, 24], hits: 3, face: '#e8855c', points: 10 * MAKERS.luna.points, spark: '#e8855c' };
+const MARVELL = { crossing: 7, first: [2, 4.5], again: [2, 4], hits: 3, face: '#e8855c', points: 10 * MAKERS.luna.points, spark: '#e8855c' };
 
 // The Utimaco Marketing Distortion Field: seconds of full power, and seconds to recharge.
 const FIELD = { drain: 8, refill: 18, rx: 94, ry: 80 };
@@ -162,7 +162,7 @@ function setLevel(name) {
 
 function resetWorld() {
   Object.assign(state, {
-    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0, marvellShown: false,
+    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0, marvellHp: 0, shards: [], rubble: 0,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
     player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, tenant: 0, tps: 0 },
     field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
@@ -183,6 +183,8 @@ function startWave(n) {
   state.enemies = [];
   state.cards = [];
   state.boss = null;
+  state.marvell = null;
+  state.marvellHp = 0; // hits the wave's card still needs, none in a rack wave
   const p = state.player;
   if (n % BOSS_EVERY === 0) {
     const hp = 45 + (n / BOSS_EVERY - 1) * 20;
@@ -207,7 +209,7 @@ function startWave(n) {
   }
   const reach = Math.max(...state.enemies.map(e => Math.abs(e.hx))) + 52 * size;
   state.marvellIn = rand(...MARVELL.first);
-  state.marvellShown = false;
+  state.marvellHp = MARVELL.hits;
   state.group = { x: W / 2, y: -rows * 44 * size, phase: 0, amp: Math.max(16, W / 2 - reach - 14), total: state.enemies.length };
   p.safe = Math.max(p.safe, 1);
   say(`Wave ${n}`);
@@ -272,6 +274,7 @@ function update(dt) {
   moveShots(dt);
   moveCards(p, dt);
   movePickups(p, dt);
+  moveShards(dt);
 
   for (const s of state.sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 260 * dt; s.life -= dt; }
   state.sparks = state.sparks.filter(s => s.life > 0);
@@ -285,7 +288,7 @@ function update(dt) {
     if (state.enemies.length < 4) startWave(1 + Math.floor(Math.random() * 4)), state.banner = '';
     return;
   }
-  if (!state.enemies.length && !state.boss) {
+  if (!state.enemies.length && !state.boss && !state.marvellHp && !state.rubble) {
     if (!state.nextWave) {
       state.nextWave = greeting.hsm ? CHEER_TIME : 1.6;
       addScore(100 * state.wave);
@@ -424,17 +427,17 @@ function moveBoss(b, dt) {
   for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * spread, 215 * lv.pace);
 }
 
+// Every regular wave has one Marvell card. If it gets away it comes back, with the hits it has
+// already taken, and the wave goes on until it is shot down.
 function moveMarvell(dt) {
-  const m = state.marvell;
+  const m = state.marvell, alone = !state.enemies.length;
   if (!m) {
-    // The first pass comes after a few seconds, or once half the fleet is gone. If the whole fleet
-    // goes at once, the card still glides past while the wave ends, so no regular wave is without it.
-    if (state.boss || (state.marvellShown && !state.enemies.length)) return;
+    if (state.boss || !state.marvellHp) return;
+    if (alone) state.marvellIn = Math.min(state.marvellIn, 0.6);
     state.marvellIn -= dt;
-    const hurry = !state.marvellShown && state.enemies.length <= state.group.total / 2;
-    if (state.marvellIn > 0 && !hurry) return;
-    state.marvellShown = true;
-    state.marvell = { x: W + 70, y: 36, w: 128, h: 42, fire: 0.9, hp: MARVELL.hits, t: 0, flash: 0 };
+    if (state.marvellIn > 0) return;
+    if (alone) say('Get the Marvell!');
+    state.marvell = { x: W + 70, y: 36, w: 128, h: 42, fire: 0.9, hp: state.marvellHp, t: 0, flash: 0 };
     sfx('glide');
     return;
   }
@@ -442,7 +445,7 @@ function moveMarvell(dt) {
   m.x -= (W + 140) / MARVELL.crossing * dt;
   if (m.x < -70) { state.marvell = null; state.marvellIn = rand(...MARVELL.again); return; }
   const lv = LEVELS[state.level];
-  if (!state.enemies.length || (m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
+  if ((m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
   m.fire = 1.3;
   state.cards.push({ kind: 'chip', x: m.x, y: m.y + 26, vx: rand(-45, 45), vy: (190 + state.wave * 8) * lv.pace, w: 17, h: 17, a: 0, va: 2 });
   sfx('card');
@@ -451,14 +454,80 @@ function moveMarvell(dt) {
 function hitMarvell(n) {
   const m = state.marvell, points = MARVELL.points;
   m.hp -= n; m.flash = 0.1;
+  state.marvellHp = Math.max(0, m.hp);
   if (m.hp > 0) { burst(m.x, m.y, 4, '#fff'); sfx('hit'); return; }
   state.marvell = null;
-  state.marvellIn = rand(...MARVELL.again);
-  burst(m.x - 30, m.y, 14, MARVELL.spark);
-  burst(m.x + 30, m.y, 14, '#1d6b45');
+  shatter(m);
   addScore(points);
   state.floats.push({ x: m.x, y: m.y + 8, text: `+${points.toLocaleString()}`, life: 1.6 });
+  sfx('boom');
   sfx('bonus');
+}
+
+// The card is cut into little triangles once, on a sheet. Each piece then flies off on its own.
+const SHARD = { cols: 13, rows: 4, cell: 16, zoom: 3 };
+let shardSheet = null;
+function cutShards() {
+  const { cols, rows, cell, zoom } = SHARD, left = -72, top = -27, cw = 140 / cols, ch = 54 / rows;
+  const sheet = document.createElement('canvas'), c = sheet.getContext('2d'), pieces = [];
+  sheet.width = cols * 2 * cell * zoom;
+  sheet.height = rows * cell * zoom;
+  c.scale(zoom, zoom);
+  // Shared corners, pushed around a little, so that the pieces look broken and not cut.
+  const corners = Array.from({ length: rows + 1 }, (_, y) => Array.from({ length: cols + 1 }, (_, x) =>
+    [left + (x + (x % cols ? rand(-0.3, 0.3) : 0)) * cw, top + (y + (y % rows ? rand(-0.3, 0.3) : 0)) * ch]));
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) for (const half of [0, 1]) {
+    const tri = half ? [corners[y][x + 1], corners[y + 1][x + 1], corners[y + 1][x]] : [corners[y][x], corners[y][x + 1], corners[y + 1][x]];
+    const mx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, my = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+    const sx = (x * 2 + half) * cell, sy = y * cell;
+    c.save();
+    c.beginPath(); c.rect(sx, sy, cell, cell); c.clip();
+    c.translate(sx + cell / 2 - mx, sy + cell / 2 - my);
+    c.beginPath(); tri.forEach(([a, b]) => c.lineTo(a, b)); c.clip();
+    drawMarvell(c, { x: 0, y: 0, hp: 1, t: 1, look: 0, flash: 0 });
+    c.restore();
+    pieces.push({ sx: sx * zoom, sy: sy * zoom, dx: mx, dy: my });
+  }
+  shardSheet = { sheet, pieces };
+}
+function shatter(m) {
+  if (!shardSheet) cutShards();
+  const push = calm ? 0.35 : 1;
+  for (const s of shardSheet.pieces) {
+    const a = Math.atan2(s.dy * 2.6, s.dx) + rand(-0.5, 0.5), v = rand(100, 520) * push;
+    state.shards.push({ ...s, x: m.x + s.dx, y: m.y + s.dy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40 * push, a: 0, va: rand(-11, 11) * push, life: rand(1, 1.8), size: rand(0.9, 1.35) });
+  }
+  burst(m.x, m.y, 16, MARVELL.spark);
+  burst(m.x, m.y, 12, '#f2c14b');
+  state.shake = Math.max(state.shake, 0.7);
+  state.blastAt = { x: m.x, y: m.y };
+  state.rubble = 1.1; // the wave ends once the pieces have had their moment
+}
+function moveShards(dt) {
+  state.rubble = Math.max(0, state.rubble - dt);
+  for (const s of state.shards) {
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.vy += 300 * dt; s.a += s.va * dt; s.life -= dt;
+  }
+  state.shards = state.shards.filter(s => s.life > 0);
+}
+function drawShards(c) {
+  const px = SHARD.cell * SHARD.zoom;
+  for (const s of state.shards) {
+    c.save();
+    c.globalAlpha = Math.min(1, s.life * 2.5);
+    c.translate(s.x, s.y); c.rotate(s.a); c.scale(s.size, s.size);
+    c.drawImage(shardSheet.sheet, s.sx, s.sy, px, px, -SHARD.cell / 2, -SHARD.cell / 2, SHARD.cell, SHARD.cell);
+    c.restore();
+  }
+  // A quick bright ring at the heart of the blast.
+  const k = 1 - (state.rubble - 0.8) / 0.3;
+  if (state.shards.length && k >= 0 && k < 1) {
+    const cx = state.blastAt.x, cy = state.blastAt.y;
+    c.globalAlpha = (1 - k) * 0.9;
+    disc(c, cx, cy, 20 + k * 70, '#fff3d6');
+    c.globalAlpha = 1;
+  }
 }
 
 // nShields throw tumbling smart cards. Lunas drop PED keys, faster and aimed at the player.
@@ -1141,7 +1210,7 @@ const GUIDE = {
   shoot: [
     { maker: 'nshield', name: 'nShield', facts: worth(MAKERS.nshield), note: 'Throws smart cards' },
     { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), note: 'Drops keys aimed at you' },
-    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), note: 'Glides past, dropping chips' },
+    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), note: 'Shoot it down to end the wave' },
   ],
   avoid: [['card', 'Smart card'], ['key', 'Key'], ['chip', 'Chip']],
   catch: [
@@ -1272,59 +1341,112 @@ function draw() {
   ctx.drawImage(backdrop, 0, 0);
   if (state.mode === 'guide') { ctx.setTransform(scale, 0, 0, scale, 0, 0); drawGuide(ctx, state.guide); return; }
   if (scoresOpen()) return; // a quiet background for the list
+  if (state.mode === 'title') drawGrayed(); else drawWorld(ctx);
+}
+
+// Behind the home page the demo is gray and faint, and it fades out completely around the text and
+// buttons. The mask holds that soft-edged area and is only redrawn when the page has moved.
+const mask = document.createElement('canvas');
+let maskFor = '';
+function measureMask() {
+  const field = canvas.getBoundingClientRect(), k = canvas.width / field.width;
+  const seen = [...$('panel').children].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
+  if (!seen.length) return;
+  const x = (Math.min(...seen.map(r => r.left)) - field.left) * k, y = (seen[0].top - field.top) * k;
+  const w = (Math.max(...seen.map(r => r.right)) - field.left) * k - x, h = (Math.max(...seen.map(r => r.bottom)) - field.top) * k - y;
+  const now = [canvas.width, canvas.height, x, y, w, h].map(Math.round).join();
+  if (now === maskFor) return;
+  maskFor = now;
+  mask.width = canvas.width;
+  mask.height = canvas.height;
+  const c = mask.getContext('2d'), far = canvas.width * 2;
+  c.shadowColor = '#000';
+  c.shadowBlur = 22 * k;
+  c.shadowOffsetX = far; // only the soft shadow lands on the mask
+  for (let i = 0; i < 2; i++) c.fillRect(x - far - 8 * k, y - 4 * k, w + 16 * k, h + 8 * k);
+}
+
+const grayed = [document.createElement('canvas'), document.createElement('canvas')];
+function drawGrayed() {
+  const [color, gray] = grayed.map(layer => {
+    if (layer.width !== canvas.width || layer.height !== canvas.height) { layer.width = canvas.width; layer.height = canvas.height; }
+    const c = layer.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+    c.clearRect(0, 0, layer.width, layer.height);
+    return c;
+  });
+  drawWorld(color);
+  gray.drawImage(grayed[0], 0, 0);
+  gray.globalCompositeOperation = 'saturation'; // takes the color out, but also fills the empty parts
+  gray.fillStyle = '#808080';
+  gray.fillRect(0, 0, canvas.width, canvas.height);
+  gray.globalCompositeOperation = 'destination-in'; // so cut the shapes out again
+  gray.drawImage(grayed[0], 0, 0);
+  measureMask();
+  gray.globalCompositeOperation = 'destination-out';
+  gray.drawImage(mask, 0, 0);
+  ctx.globalAlpha = 0.45;
+  ctx.drawImage(grayed[1], 0, 0);
+  ctx.globalAlpha = 1;
+}
+
+function drawWorld(c) {
   const jolt = calm ? 0 : state.shake * 5;
-  ctx.setTransform(scale, 0, 0, scale, rand(-jolt, jolt) * scale, rand(-jolt, jolt) * scale);
+  c.setTransform(scale, 0, 0, scale, rand(-jolt, jolt) * scale, rand(-jolt, jolt) * scale);
   const p = state.player;
 
   for (const s of state.shots) {
-    diamond(ctx, s.x, s.y + 13, 3, 14, 'rgb(29 98 181 / .28)');
-    diamond(ctx, s.x, s.y, 7.5, 7.5, BLUE);
+    diamond(c, s.x, s.y + 13, 3, 14, 'rgb(29 98 181 / .28)');
+    diamond(c, s.x, s.y, 7.5, 7.5, BLUE);
   }
-  for (const e of state.enemies) drawEnemy(ctx, e);
-  if (state.marvell) drawMarvell(ctx, state.marvell);
-  if (state.boss) drawBoss(ctx, state.boss);
-  for (const k of state.cards) drawCard(ctx, k);
-  for (const k of state.pickups) drawPickup(ctx, k);
+  for (const e of state.enemies) drawEnemy(c, e);
+  if (state.marvell) drawMarvell(c, state.marvell);
+  if (state.boss) drawBoss(c, state.boss);
+  for (const k of state.cards) drawCard(c, k);
+  for (const k of state.pickups) drawPickup(c, k);
 
-  box(ctx, p.x - 58, p.y + 17, 116, 5, 2.5, 'rgb(16 32 44 / .22)');
-  ctx.globalAlpha = p.safe > 0 && state.mode === 'play' ? (calm ? 0.6 : 0.55 + 0.45 * Math.sin(state.time * 24)) : 1;
-  drawUtrust(ctx, p.x, p.y, p);
-  ctx.globalAlpha = 1;
+  box(c, p.x - 58, p.y + 17, 116, 5, 2.5, 'rgb(16 32 44 / .22)');
+  c.globalAlpha = p.safe > 0 && state.mode === 'play' ? (calm ? 0.6 : 0.55 + 0.45 * Math.sin(state.time * 24)) : 1;
+  drawUtrust(c, p.x, p.y, p);
+  c.globalAlpha = 1;
   if (p.shield) for (let i = 0; i < 12; i++) {
     const a = state.time * 1.4 + i * TAU / 12;
-    diamond(ctx, p.x + Math.cos(a) * 76, p.y + Math.sin(a) * 28, 4.5, 4.5, PICKUPS.pqc.color);
+    diamond(c, p.x + Math.cos(a) * 76, p.y + Math.sin(a) * 28, 4.5, 4.5, PICKUPS.pqc.color);
   }
-  if (state.field) drawField(ctx, p);
+  if (state.field) drawField(c, p);
   [['tenant', 0], ['tps', 6]].forEach(([k, dy]) => {
-    if (p[k] > 0) box(ctx, p.x - 60, p.y + 19 + dy, 120 * p[k] / PICKUPS[k].time, 4, 2, PICKUPS[k].color);
+    if (p[k] > 0) box(c, p.x - 60, p.y + 19 + dy, 120 * p[k] / PICKUPS[k].time, 4, 2, PICKUPS[k].color);
   });
   for (const s of state.sparks) {
-    ctx.globalAlpha = Math.min(1, s.life * 3);
-    diamond(ctx, s.x, s.y, s.size, s.size, s.color);
+    c.globalAlpha = Math.min(1, s.life * 3);
+    diamond(c, s.x, s.y, s.size, s.size, s.color);
   }
-  ctx.globalAlpha = 1;
+  c.globalAlpha = 1;
   if (state.blast > 0) {
     const r = (1 - state.blast) * (W + H);
-    ctx.strokeStyle = BLUE;
-    ctx.globalAlpha = state.blast * 0.7;
-    ctx.lineWidth = 26 * state.blast;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r, p.y); ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r, p.y);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    c.strokeStyle = BLUE;
+    c.globalAlpha = state.blast * 0.7;
+    c.lineWidth = 26 * state.blast;
+    c.beginPath();
+    c.moveTo(p.x, p.y - r); c.lineTo(p.x + r, p.y); c.lineTo(p.x, p.y + r); c.lineTo(p.x - r, p.y);
+    c.closePath();
+    c.stroke();
+    c.globalAlpha = 1;
   }
-  if (state.cheer) drawCheer(ctx, state.cheer);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 18px Saira, sans-serif';
-  ctx.fillStyle = '#10202c';
-  for (const f of state.floats) ctx.fillText(f.text, clamp(f.x, 60, W - 60), f.y);
+  drawShards(c);
+  if (state.cheer) drawCheer(c, state.cheer);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = '800 18px Saira, sans-serif';
+  c.fillStyle = '#10202c';
+  for (const f of state.floats) c.fillText(f.text, clamp(f.x, 60, W - 60), f.y);
   if (state.bannerTime > 0 && state.banner && state.mode === 'play') {
-    ctx.globalAlpha = Math.min(1, state.bannerTime * 2);
-    ctx.font = `800 ${W < 700 ? 46 : 60}px Saira, sans-serif`;
-    ctx.fillText(state.banner, W / 2, H * 0.62, W - 32);
-    ctx.globalAlpha = 1;
+    c.globalAlpha = Math.min(1, state.bannerTime * 2);
+    c.font = `800 ${W < 700 ? 46 : 60}px Saira, sans-serif`;
+    c.fillText(state.banner, W / 2, H * 0.62, W - 32);
+    c.globalAlpha = 1;
   }
 }
 
@@ -1528,6 +1650,7 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   glide: ['sine', 300, 620, 0.6, 0.07],
   bonus: ['triangle', 420, 1680, 0.5, 0.13],
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
+  boom: ['sawtooth', 340, 30, 0.7, 0.15],
 };
 function sfx(name) {
   if (!audio || !soundOn || (state.mode === 'title' && name !== 'pickup')) return;

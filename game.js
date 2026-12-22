@@ -15,12 +15,17 @@ const SEALS = 3;            // lives
 const ZEROIZE_COST = 18;    // kills needed to charge the Zeroize blast
 const BOSS_EVERY = 5;
 
-// Three nShield models: hit points, score, accent colour on the rack ears.
-const MODELS = [
-  { hp: 1, points: 50, ear: '#7b4bb0', body: '#4b4356' },
-  { hp: 2, points: 100, ear: '#b03a7c', body: '#40384b' },
-  { hp: 3, points: 200, ear: '#d4500c', body: '#2f2938' },
-];
+// Units take one to three hits. The screen colour shows how many are left.
+const POINTS = [50, 100, 200];
+const SCREENS = ['#d9f0e4', '#ffc24d', '#ff7a5c'];
+const MAKERS = {
+  nshield: { spark: '#8d979e' },
+  luna: { spark: '#2443c4' },
+};
+
+// The Utimaco Marketing Distortion Field: seconds of full power, and seconds to recharge.
+const FIELD = { drain: 8, refill: 18, rx: 94, ry: 80 };
+const BUZZWORDS = ['Market leading!', 'Future proof!', 'Best in class!', 'Synergy!', 'Next generation!', 'Paradigm shift!', 'Award winning!', 'Seamless!'];
 
 const PICKUPS = {
   tenant: { label: 'Multi-tenant', color: '#1d62b5', time: 9 },
@@ -50,7 +55,7 @@ function resetWorld() {
     enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
     player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, seals: SEALS, shield: false, tenant: 0, tps: 0 },
-    charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
+    field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
   });
 }
 
@@ -71,25 +76,25 @@ function startWave(n) {
   if (n % BOSS_EVERY === 0) {
     const hp = 45 + (n / BOSS_EVERY - 1) * 20;
     state.boss = { x: W / 2, y: -140, w: 128, h: 172, hp, max: hp, t: 0, fire: 2, flash: 0 };
-    say('The Security World');
+    say('Fully loaded rack');
     return;
   }
   const f = FORMATIONS[(n - 1 - Math.floor(n / BOSS_EVERY)) % FORMATIONS.length];
   const cols = W >= 940 ? 7 : W >= 700 ? 6 : 4;
-  const pitch = W < 700 ? 108 : 112;
+  const pitch = W < 700 ? 114 : 120;
   const mid = (cols - 1) / 2;
   for (let r = 0; r < f.rows; r++) for (let c = 0; c < cols; c++) {
     if (!f.has(c, r, mid)) continue;
     const tough = Math.floor((n - 1) / 2) - r;
-    const model = clamp(tough, 0, 2);
-    const hp = MODELS[model].hp;
+    const hp = clamp(tough, 0, 2) + 1;
     state.enemies.push({
-      model, hp, max: hp, w: 88, h: 26, hx: (c - mid) * pitch + (f.rows === 3 && r % 2 ? 20 : 0), hy: r * 42,
+      maker: (r + n) % 2 ? 'nshield' : 'luna', hp, max: hp, w: 104, h: 30,
+      hx: (c - mid) * pitch + (f.rows === 3 && r % 2 && W >= 900 ? 20 : 0), hy: r * 44,
       x: 0, y: -100, mode: 'rank', t: rand(0, 9), flash: 0,
     });
   }
-  const reach = Math.max(...state.enemies.map(e => Math.abs(e.hx))) + 44;
-  state.group = { x: W / 2, y: -f.rows * 42, phase: 0, amp: Math.max(16, W / 2 - reach - 14), total: state.enemies.length };
+  const reach = Math.max(...state.enemies.map(e => Math.abs(e.hx))) + 52;
+  state.group = { x: W / 2, y: -f.rows * 44, phase: 0, amp: Math.max(16, W / 2 - reach - 14), total: state.enemies.length };
   p.safe = Math.max(p.safe, 1);
   say(`Wave ${n}`);
 }
@@ -111,7 +116,7 @@ function showTitle() {
   resetWorld();
   startWave(1);
   state.banner = '';
-  showPanel('HSM Invaders', 'The nShields are leaving their racks. Slide your u.trust into place and answer with blue diamonds.', 'Play', false);
+  showPanel('HSM Invaders', 'The nShields and Lunas are leaving their racks. Slide your u.trust into place and answer with blue diamonds.', 'Play', false);
 }
 
 /* ---------- Simulation ---------- */
@@ -121,6 +126,7 @@ function update(dt) {
   const p = state.player;
   if (state.mode === 'title') autopilot(p);
   movePlayer(p, dt);
+  updateField(dt);
   moveGroup(dt);
   if (state.boss) moveBoss(state.boss, dt);
   moveShots(dt);
@@ -191,8 +197,9 @@ function moveGroup(dt) {
     else if (e.mode === 'dive') {
       e.y += (170 + state.wave * 8) * dt;
       e.x += clamp(p.x - e.x, -110, 110) * dt * 0.9 + Math.sin(e.t * 5) * 90 * dt;
-      e.x = clamp(e.x, 44, W - 44);
-      if (hits(e, p)) { damage(e, 9); hurt(); }
+      e.x = clamp(e.x, 52, W - 52);
+      if (state.field && inField(e)) { damage(e, 9); buzz(e.x, e.y); }
+      else if (hits(e, p)) { damage(e, 9); hurt(); }
       if (e.y > H + 30) { e.mode = 'return'; e.y = -40; }
     } else {
       e.x += (hx - e.x) * Math.min(1, dt * 3); e.y += (hy - e.y) * Math.min(1, dt * 3);
@@ -207,7 +214,7 @@ function moveGroup(dt) {
   if (!rank.length) return;
   if (Math.random() < dt * (0.55 + state.wave * 0.12)) {
     const e = rank[Math.floor(Math.random() * rank.length)];
-    throwCard(e.x + 18, e.y + 16, rand(-30, 30), 190 + state.wave * 8);
+    attack(e);
   }
   const divers = state.enemies.length - rank.length;
   if (divers < 1 + state.wave / 4 && Math.random() < dt * (0.08 + state.wave * 0.035)) {
@@ -228,9 +235,40 @@ function moveBoss(b, dt) {
   for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * 85, 215);
 }
 
-function throwCard(x, y, vx, vy) {
-  state.cards.push({ x, y, vx, vy, w: 14, h: 20, a: rand(0, TAU), va: rand(-4, 4) });
+// nShields throw tumbling smart cards. Lunas drop PED keys, faster and aimed at the player.
+function attack(e) {
+  const speed = 190 + state.wave * 8;
+  if (e.maker === 'nshield') { throwCard(e.x + 8, e.y + 18, rand(-30, 30), speed); return; }
+  state.cards.push({ kind: 'key', x: e.x, y: e.y + 18, vx: clamp((state.player.x - e.x) * 0.22, -60, 60), vy: speed * 1.2, w: 11, h: 24, a: 0, va: 0 });
   sfx('card');
+}
+
+function throwCard(x, y, vx, vy) {
+  state.cards.push({ kind: 'card', x, y, vx, vy, w: 14, h: 20, a: rand(0, TAU), va: rand(-4, 4) });
+  sfx('card');
+}
+
+function toggleField() {
+  if (state.mode !== 'play') return;
+  if (!state.field && state.energy < 0.15) return; // needs a little charge to start
+  state.field = !state.field;
+  sfx(state.field ? 'fieldOn' : 'fieldOff');
+}
+
+function updateField(dt) {
+  state.buzz -= dt;
+  state.energy = clamp(state.energy + (state.field ? -dt / FIELD.drain : dt / FIELD.refill), 0, 1);
+  if (state.field && state.energy === 0) { state.field = false; sfx('fieldOff'); }
+}
+
+const inField = t => ((t.x - state.player.x) / (FIELD.rx + (t.w > 50 ? 40 : 6))) ** 2 + ((t.y - state.player.y) / (FIELD.ry + 8)) ** 2 < 1;
+
+function buzz(x, y) {
+  burst(x, y, 7, '#4fb4ff');
+  sfx('zap');
+  if (state.buzz > 0) return;
+  state.buzz = 0.7;
+  state.floats.push({ x, y: y - 24, text: BUZZWORDS[Math.floor(Math.random() * BUZZWORDS.length)], life: 1.1 });
 }
 
 const hits = (a, b) => Math.abs(a.x - b.x) * 2 < (a.w || 12) + (b.w || 12) && Math.abs(a.y - b.y) * 2 < (a.h || 16) + (b.h || 16);
@@ -250,11 +288,11 @@ function moveShots(dt) {
 function damage(e, n) {
   e.hp -= n; e.flash = 0.1;
   if (e.hp > 0) { burst(e.x, e.y, 4, '#fff'); sfx('hit'); return; }
-  burst(e.x, e.y, 14, MODELS[e.model].ear);
+  burst(e.x, e.y, 14, MAKERS[e.maker].spark);
   sfx('break');
   if (state.mode !== 'play') return;
   state.charge = Math.min(ZEROIZE_COST, state.charge + 1);
-  const points = MODELS[e.model].points * (e.mode === 'dive' ? 2 : 1);
+  const points = POINTS[e.max - 1] * (e.mode === 'dive' ? 2 : 1);
   addScore(points);
   state.floats.push({ x: e.x, y: e.y, text: `+${points}`, life: 0.8 });
   state.sinceDrop++;
@@ -270,7 +308,7 @@ function hitBoss(b, n, x, y) {
   burst(x, y, 4, '#fff');
   sfx('hit');
   if (b.hp > 0) return;
-  for (let i = 0; i < 6; i++) burst(b.x + rand(-55, 55), b.y + rand(-80, 80), 14, MODELS[i % 3].ear);
+  for (let i = 0; i < 6; i++) burst(b.x + rand(-55, 55), b.y + rand(-80, 80), 14, i % 2 ? MAKERS.luna.spark : MAKERS.nshield.spark);
   addScore(2500);
   state.floats.push({ x: b.x, y: b.y, text: '+2500', life: 1.6 });
   state.boss = null;
@@ -283,7 +321,8 @@ function hitBoss(b, n, x, y) {
 function moveCards(p, dt) {
   for (const c of state.cards) {
     c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt;
-    if (hits(c, p)) { c.gone = true; hurt(); }
+    if (state.field && inField(c)) { c.gone = true; buzz(c.x, c.y); }
+    else if (hits(c, p)) { c.gone = true; hurt(); }
   }
   state.cards = state.cards.filter(c => !c.gone && c.y < H + 30);
 }
@@ -303,7 +342,7 @@ function movePickups(p, dt) {
 
 function hurt(unblockable) {
   const p = state.player;
-  if (state.mode !== 'play' || (p.safe > 0 && !unblockable)) return;
+  if (state.mode !== 'play' || ((p.safe > 0 || state.field) && !unblockable)) return;
   state.shake = 1;
   p.safe = 2;
   if (p.shield && !unblockable) { p.shield = false; burst(p.x, p.y, 16, PICKUPS.pqc.color); sfx('hit'); return; }
@@ -314,6 +353,7 @@ function hurt(unblockable) {
   const record = state.score > state.best;
   saveBest();
   state.mode = 'over';
+  state.field = false;
   showPanel('Tamper detected', `You reached wave ${state.wave} with ${state.score.toLocaleString()} points.${record ? '\nThat is a new best score.' : ''}`, 'Play again', true);
 }
 
@@ -386,38 +426,77 @@ function drawUtrust(c, x, y, p) {
   c.restore();
 }
 
-// An invader: display with eyes, touch wheel, card slot, status LED (blue, or orange once damaged).
-function drawNshield(c, e) {
-  const m = MODELS[e.model];
-  const hurtNow = e.hp < e.max;
+// Both makers share one layout trick: the display is the face, the name sits on the grille.
+function drawEnemy(c, e) {
   c.save();
   c.translate(e.x, e.y);
   if (e.mode === 'dive') c.rotate(Math.sin(e.t * 5) * 0.16);
   if (e.scale) c.scale(e.scale, e.scale);
-  c.translate(-44, -13);
-  box(c, 0, 0, 88, 26, 3, e.flash > 0 ? '#fff' : m.ear);
-  box(c, 8, 0, 72, 26, 2, e.flash > 0 ? '#fff' : m.body);
-  box(c, 8, 0, 72, 2.5, 1, '#8d849b');
-  disc(c, 4, 13, 2.2, '#f1ecf6'); box(c, 82.5, 10, 3.5, 6, 1, '#f1ecf6');
-  disc(c, 13, 13, 2.6, '#c9c1d4');
-  disc(c, 17.5, 6, 1.4, hurtNow ? '#ff8a1f' : '#6d6478');
-  box(c, 20, 5, 22, 16, 1.5, e.off ? '#1b1720' : '#d9f0e4');
-  if (!e.off) {
-    const blink = !calm && e.t % 4 < 0.14;
-    const look = clamp((state.player.x - e.x) / 160, -1, 1) * 1.6;
-    c.fillStyle = '#221c2a';
-    for (const [ex, lean] of [[26, 1], [36, -1]]) {
-      c.fillRect(ex - 2 + look, blink ? 13 : 11, 4, blink ? 1.4 : 5.5);
-      c.beginPath();
-      c.moveTo(ex - 4, 9 - lean * 1.8); c.lineTo(ex + 4, 9 + lean * 1.8);
-      c.lineTo(ex + 4, 11 + lean * 1.8); c.lineTo(ex - 4, 11 - lean * 1.8);
-      c.fill();
-    }
-  }
-  disc(c, 51, 13, 7.5, '#c9c1d4'); disc(c, 51, 13, 5.6, m.body); disc(c, 51, 13, 3, '#c9c1d4');
-  box(c, 61, 11.5, 14, 3, 1, '#0d0a11');
-  disc(c, 77, 6, 1.5, e.off ? '#111' : hurtNow ? '#ff8a1f' : '#54b4ff');
+  c.translate(-52, -15);
+  if (e.maker === 'luna') drawLuna(c, e); else drawNshield(c, e);
+  if (e.flash > 0) { c.globalAlpha = 0.75; box(c, 0, 0, 104, 30, 3, '#fff'); }
   c.restore();
+}
+
+function drawName(c, text, x, size) {
+  c.fillStyle = '#fff';
+  c.font = `800 ${size}px Saira, sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(text, x, 16);
+}
+
+function drawFace(c, e, x, y, w, h) {
+  box(c, x, y, w, h, 1.5, e.off ? '#14161a' : SCREENS[clamp(e.hp, 1, 3) - 1]);
+  if (e.off) return;
+  const blink = !calm && e.t % 4 < 0.14;
+  const look = clamp((state.player.x - e.x) / 160, -1, 1) * 1.5;
+  const mid = x + w / 2;
+  c.fillStyle = '#1c1f26';
+  for (const lean of [1, -1]) {
+    const ex = mid - lean * 5;
+    c.fillRect(ex - 2 + look, y + (blink ? 9 : 7), 4, blink ? 1.4 : 5.5);
+    c.beginPath();
+    c.moveTo(ex - 4, y + 4.5 - lean * 1.8); c.lineTo(ex + 4, y + 4.5 + lean * 1.8);
+    c.lineTo(ex + 4, y + 6.5 + lean * 1.8); c.lineTo(ex - 4, y + 6.5 - lean * 1.8);
+    c.fill();
+  }
+}
+
+// nShield: silver faceplate, thumbscrews, black glossy panel with display and touch wheel, vents.
+function drawNshield(c, e) {
+  box(c, 0, 0, 104, 30, 2, '#aab3b8');
+  box(c, 0, 0, 104, 3, 1.5, '#d9dfe2');
+  box(c, 0, 27, 104, 3, 1.5, '#7f8a90');
+  disc(c, 4, 15, 3.4, '#22262a'); disc(c, 100, 15, 3.4, '#22262a');
+  box(c, 9, 4, 43, 22, 2, '#15171b');
+  drawFace(c, e, 11, 7, 21, 16);
+  disc(c, 42, 14, 7, '#4a525a'); disc(c, 42, 14, 5.4, '#15171b'); disc(c, 42, 14, 2.6, '#8e989f');
+  box(c, 36, 23, 12, 1.4, 0.7, '#8e989f');
+  disc(c, 50, 6.5, 1.1, e.off ? '#333' : '#54b4ff');
+  box(c, 53.5, 5, 43, 20, 1.5, '#3c4348');
+  for (let i = 0; i < 10; i++) for (const y of [7, 21]) box(c, 56 + i * 3.9, y, 2.4, 2.4, 0.4, '#1d2124');
+  drawName(c, 'nShield', 75, 11);
+}
+
+// Luna: black bezel with a key lock at each end, blue mesh and a swept silver top edge.
+function drawLuna(c, e) {
+  box(c, 0, 2, 104, 28, 3, '#17191d');
+  box(c, 39, 6, 48, 20, 1.5, '#2443c4');
+  for (let r = 0; r < 5; r++) for (let i = 0; i < 12; i++) disc(c, 42 + i * 3.8 + (r % 2) * 1.9, 9 + r * 3.8, 0.8, '#162a86');
+  c.fillStyle = '#c3cbd0';
+  c.beginPath();
+  c.moveTo(0, 4); c.quadraticCurveTo(0, 0, 4, 0); c.lineTo(100, 0); c.quadraticCurveTo(104, 0, 104, 4);
+  c.lineTo(88, 4); c.bezierCurveTo(74, 4, 72, 9.5, 58, 9); c.bezierCurveTo(48, 8.5, 48, 4, 38, 4);
+  c.closePath();
+  c.fill();
+  box(c, 6, 28.5, 92, 1.5, 0.7, '#8e989f');
+  for (const x of [7.5, 96]) {
+    disc(c, x, 16, 5, '#c3cbd0'); disc(c, x, 16, 3.6, '#7f8a90');
+    box(c, x - 0.7, 13.6, 1.4, 4.8, 0.5, '#17191d');
+  }
+  drawFace(c, e, 15, 8, 21, 16);
+  drawName(c, 'Luna', 63, 12.5);
 }
 
 // The boss: an open rack of five units that go dark as it takes damage.
@@ -426,7 +505,8 @@ function drawBoss(c, b) {
   box(c, b.x - 51, b.y - 74, 102, 148, 2, '#0f0c13');
   const lit = Math.ceil(b.hp / b.max * 5);
   for (let i = 0; i < 5; i++) {
-    drawNshield(c, { x: b.x, y: b.y - 58 + i * 29, model: 2 - i % 3, hp: 1, max: i >= lit ? 2 : 1, mode: 'rank', off: i >= lit, t: b.t + i, flash: 0, scale: 1.05 });
+    const off = i >= lit;
+    drawEnemy(c, { x: b.x, y: b.y - 58 + i * 29, maker: i % 2 ? 'luna' : 'nshield', hp: 3, off, t: b.t + i, flash: 0, scale: 0.94 });
   }
   for (const s of [-57.5, 57.5]) for (let i = 0; i < 7; i++) disc(c, b.x + s, b.y - 72 + i * 24, 2, '#8d849b');
 }
@@ -434,11 +514,53 @@ function drawBoss(c, b) {
 function drawCard(c, k) {
   c.save();
   c.translate(k.x, k.y);
+  if (k.kind === 'key') {
+    box(c, -3.5, 2, 7, 11, 1, '#8e989f');
+    box(c, -2, 9, 1.4, 2, 0, '#17191d'); box(c, 0.6, 9, 1.4, 2, 0, '#17191d');
+    box(c, -6.5, -13, 13, 17, 3, '#c4182c');
+    disc(c, 0, -8, 2.2, '#fff');
+    c.restore();
+    return;
+  }
   c.rotate(k.a);
   box(c, -8, -11, 16, 22, 2.5, '#d4500c');
   box(c, -4.5, -7, 9, 7, 1.5, '#ffd772');
   c.fillStyle = '#d4500c';
   c.fillRect(-4.5, -4, 9, 1); c.fillRect(-0.5, -7, 1, 7);
+  c.restore();
+}
+
+// A glowing dome of diamonds around the player. It flickers when power runs low.
+function drawField(c, p) {
+  const t = calm ? 0 : state.time;
+  const low = state.energy < 0.25 && !calm ? 0.65 + 0.35 * Math.sin(t * 26) : 1;
+  const rx = FIELD.rx + Math.sin(t * 5) * 2.5, ry = FIELD.ry + Math.cos(t * 6) * 2.5;
+  c.save();
+  c.globalAlpha = low;
+  c.translate(p.x, p.y);
+  c.save();
+  c.scale(rx, ry);
+  const glow = c.createRadialGradient(0, 0, 0.55, 0, 0, 1.28);
+  glow.addColorStop(0, 'rgb(79 180 255 / .1)');
+  glow.addColorStop(0.55, 'rgb(40 140 255 / .55)');
+  glow.addColorStop(0.68, 'rgb(40 140 255 / .4)');
+  glow.addColorStop(1, 'rgb(40 140 255 / 0)');
+  disc(c, 0, 0, 1.28, glow);
+  c.restore();
+  for (const [width, color] of [[7, 'rgb(79 180 255 / .75)'], [2.5, '#fff']]) {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.beginPath();
+    for (let i = 0; i <= 72; i++) {
+      const a = i / 72 * TAU, k = 1 + Math.sin(a * 9 + t * 7) * 0.018;
+      c.lineTo(Math.cos(a) * rx * k, Math.sin(a) * ry * k);
+    }
+    c.stroke();
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * TAU - t * 0.9, size = 4 + Math.sin(t * 4 + i * 2) * 1.6;
+    diamond(c, Math.cos(a) * rx * 0.86, Math.sin(a) * ry * 0.86, size, size, i % 2 ? '#fff' : BLUE);
+  }
   c.restore();
 }
 
@@ -513,7 +635,7 @@ function draw() {
     diamond(ctx, s.x, s.y + 13, 3, 14, 'rgb(29 98 181 / .28)');
     diamond(ctx, s.x, s.y, 7.5, 7.5, BLUE);
   }
-  for (const e of state.enemies) drawNshield(ctx, e);
+  for (const e of state.enemies) drawEnemy(ctx, e);
   if (state.boss) drawBoss(ctx, state.boss);
   for (const k of state.cards) drawCard(ctx, k);
   for (const k of state.pickups) drawPickup(ctx, k);
@@ -527,6 +649,7 @@ function draw() {
       const a = state.time * 1.4 + i * TAU / 12;
       diamond(ctx, p.x + Math.cos(a) * 76, p.y + Math.sin(a) * 28, 4.5, 4.5, PICKUPS.pqc.color);
     }
+    if (state.field) drawField(ctx, p);
     [['tenant', 0], ['tps', 6]].forEach(([k, dy]) => {
       if (p[k] > 0) box(ctx, p.x - 60, p.y + 19 + dy, 120 * p[k] / PICKUPS[k].time, 4, 2, PICKUPS[k].color);
     });
@@ -569,6 +692,7 @@ function setText(id, value) {
   $(id).textContent = value;
 }
 function hud() {
+  fieldHud();
   const n = state.player.seals;
   setText('score', state.score.toLocaleString());
   setText('best', Math.max(state.best, state.score).toLocaleString());
@@ -586,22 +710,33 @@ function hud() {
   }
 }
 
+function fieldHud() {
+  const power = Math.round(state.energy * 100) / 100;
+  if (shown.power === power && shown.field === state.field) return;
+  shown.power = power;
+  shown.field = state.field;
+  const b = $('field');
+  b.style.setProperty('--fill', power);
+  b.classList.toggle('on', state.field);
+  b.setAttribute('aria-pressed', state.field);
+}
+
 function showPanel(title, text, action, solid) {
   $('title').textContent = title;
   $('text').textContent = text;
   $('play').textContent = action;
   $('keys').textContent = touchFirst
-    ? 'Drag to move and fire. When Zeroize is charged, tap it or tap with a second finger.'
-    : 'Arrow keys or mouse to move, Space or click to fire, Z to zeroize, P to pause.';
+    ? 'Drag to move and fire. Tap the buttons for the Distortion Field and Zeroize.'
+    : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);
   $('panel').hidden = false;
-  $('zeroize').disabled = true;
+  $('zeroize').disabled = $('field').disabled = true;
   $('pause').disabled = state.mode !== 'paused';
   $('play').focus({ preventScroll: true });
 }
 function hidePanel() {
   $('panel').hidden = true;
-  $('zeroize').disabled = false;
+  $('zeroize').disabled = $('field').disabled = false;
   $('pause').disabled = false;
   $('pause').textContent = 'Pause';
   document.activeElement?.blur();
@@ -649,6 +784,9 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   hurt: ['sawtooth', 190, 38, 0.55, 0.16],
   clear: ['triangle', 390, 980, 0.45, 0.1],
   start: ['triangle', 240, 760, 0.3, 0.1],
+  fieldOn: ['sine', 180, 920, 0.5, 0.13],
+  fieldOff: ['sine', 700, 130, 0.4, 0.1],
+  zap: ['triangle', 1700, 380, 0.08, 0.06],
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
 };
 function sfx(name) {
@@ -683,6 +821,7 @@ addEventListener('keydown', e => {
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   if (state.mode !== 'play') return;
   if (e.code === 'KeyZ') zeroize();
+  if (e.code === 'KeyF' && !e.repeat) toggleField();
   if (KEYS[e.code]) { input[KEYS[e.code]] = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => {
@@ -717,7 +856,12 @@ $('play').addEventListener('click', () => {
 });
 $('pause').addEventListener('click', togglePause);
 $('sound').addEventListener('click', () => { toggleSound(); if (state.mode === 'play') $('sound').blur(); });
-$('zeroize').addEventListener('click', () => { zeroize(); $('zeroize').blur(); });
+// Act on press, not click: a second finger never produces a click while the first one drags.
+for (const [id, act] of [['zeroize', zeroize], ['field', toggleField]]) {
+  $(id).addEventListener('pointerdown', e => { e.preventDefault(); act(); });
+  $(id).addEventListener('click', e => { if (e.detail === 0) act(); }); // keyboard and assistive tech
+  $(id).addEventListener('pointerup', () => $(id).blur());
+}
 addEventListener('blur', () => { if (state.mode === 'play') togglePause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state.mode === 'play') togglePause(); });
 new ResizeObserver(() => {

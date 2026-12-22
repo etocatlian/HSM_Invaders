@@ -69,17 +69,27 @@ h1 { font-weight: 800; font-size: clamp(40px, 9vw, 92px); line-height: 1; letter
 small { margin-top: 8px !important; font-size: 13px; color: #3b5261; max-width: 48em; }
 /* Overlays shown over a live field need a solid ground to stay readable. */
 #panel.solid { background: rgb(220 235 243 / .9); padding-block: 5vh; }
-#zeroize { position: relative; min-width: 104px; overflow: hidden; background: #0f3763; }
-#zeroize span { position: relative; z-index: 1; }
-#zeroize i { position: absolute; inset: 0; width: 100%; background: #3f8fe0; transform: scaleX(var(--fill, 0)); transform-origin: left; }
+#zeroize, #field { position: relative; min-width: 104px; overflow: hidden; background: #0f3763; }
+#zeroize span, #field span { position: relative; z-index: 1; }
+#zeroize i, #field i { position: absolute; inset: 0; width: 100%; background: #3f8fe0; transform: scaleX(var(--fill, 0)); transform-origin: left; }
 #zeroize.ready i { background: #d4500c; }
+#field.on { box-shadow: 0 0 0 2px #fff, 0 0 18px 6px #7fd0ff; }
+#field.on i { background: #0a86e8; }
+@media (max-width: 1080px) {
+  header { flex-wrap: wrap; }
+  nav { width: 100%; }
+  #field { flex: 1; }
+}
 @media (max-width: 640px) {
   header { flex-wrap: wrap; gap: 2px 14px; padding: 6px 12px; font-size: 14px; }
   header b { font-size: 17px; }
-  nav { width: 100%; margin: 0; }
+  nav { flex-wrap: wrap; }
+  #field { flex: 1 0 100%; }
   nav button { flex: 1; padding: 0 8px; min-height: 44px; }
 }
 @media (max-height: 520px) {
+  header { padding-block: 3px; column-gap: 18px; }
+  header p { line-height: 1; }
   #panel { padding-block: 4vh; background: rgb(220 235 243 / .85); }
   h1 { font-size: 40px; }
   #text { margin: 4px 0 8px; font-size: 16px; }

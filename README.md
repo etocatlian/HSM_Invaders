@@ -14,6 +14,9 @@ It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a 
 | Zeroize | Z | Tap the button, or tap with a second finger |
 | Pause | P or Esc | Pause button |
 | Sound | M | Sound button |
+| Home | H | Home button |
+
+Home pauses the game and opens the start page, where Resume continues it and New Game starts over.
 
 On iPhones the game plays sound even in Silent mode, so use the sound button to mute it.
 
@@ -33,7 +36,7 @@ The game picks its layout from the device. Desktops play on a wide field with si
 
 The nShields, Lunas and the Marvell card keep an eye on you: their eyes and eyebrows turn to where you are.
 
-After each wave a talking u.trust fades in and congratulates you, with 17 different messages and six animations. Enter your name on the start page and it appears in the speech bubble. The name stays in your browser's local storage.
+After each wave a talking u.trust fades in and congratulates you, with 17 different messages and six animations. Enter your name on the start page and it appears in the speech bubble. The name stays in your browser's local storage. Two icon buttons beside the name turn the u.trust and its voice on (pressed in) or off (raised).
 
 ## Difficulty
 

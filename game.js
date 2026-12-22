@@ -148,6 +148,7 @@ function startWave(n) {
 function say(text) { state.banner = text; state.bannerTime = 1.8; }
 
 function startGame() {
+  held = null;
   fit(true);
   resetWorld();
   state.score = 0;
@@ -157,12 +158,34 @@ function startGame() {
   sfx('start');
 }
 
+// The run waiting behind the home page, if any. The home page plays its demo in the same state,
+// so the run is set aside whole: resetWorld replaces every array and object it holds.
+let held = null;
+function goHome() {
+  if (state.mode === 'play' || state.mode === 'paused') {
+    saveBest();
+    held = { state: { ...state }, layout, W, H };
+  } else if (state.mode !== 'over') return;
+  fit(true);
+  showTitle();
+}
+function resumeHeld() {
+  const { name } = state; // may have been changed on the home page
+  ({ layout, W, H } = held);
+  setLevel(held.state.level);
+  Object.assign(state, held.state, { name, mode: 'play' });
+  held = null;
+  placeControls();
+  fit(false);
+  hidePanel();
+}
+
 function showTitle() {
   state.mode = 'title';
   resetWorld();
   startWave(1);
   state.banner = '';
-  showPanel('HSM Invaders', 'The nShields and Lunas are leaving their racks. Slide your u.trust into place and answer with blue diamonds.', 'Play', false);
+  showPanel('HSM Invaders', 'The nShields and Lunas are leaving their racks. Slide your u.trust into place and answer with blue diamonds.', held ? 'Resume' : 'Play', false);
 }
 
 /* ---------- Simulation ---------- */
@@ -195,12 +218,14 @@ function update(dt) {
   }
   if (!state.enemies.length && !state.boss) {
     if (!state.nextWave) {
-      state.nextWave = CHEER_TIME;
+      state.nextWave = greeting.hsm ? CHEER_TIME : 1.6;
       addScore(100 * state.wave);
       state.cards = [];
-      state.cheer = { ...nextCheer(), t: 0, mood: nextMood() };
-      state.cheer.track = silentTrack(state.cheer.text);
-      loadVoice(state.cheer);
+      if (greeting.hsm) {
+        state.cheer = { ...nextCheer(), t: 0, mood: nextMood() };
+        state.cheer.track = silentTrack(state.cheer.text);
+        loadVoice(state.cheer);
+      }
       sfx('clear');
     } else if ((state.nextWave -= dt) <= 0) {
       state.nextWave = 0;
@@ -221,6 +246,14 @@ function nextCheer() {
 // "Well done!" becomes "Well done, Alex!" once a name is entered on the start page.
 function withName(text) {
   return state.name ? text.replace(/!$/, () => `, ${state.name}!`) : text;
+}
+// The two switches on the start page: the friendly u.trust after each wave, and its voice.
+const greeting = { hsm: true, voice: true };
+function setGreeting(key, on) {
+  greeting[key] = on;
+  save(`hsm-invaders-${key}`, on ? 'on' : 'off');
+  $(key).setAttribute('aria-pressed', on);
+  $('voice').disabled = !greeting.hsm; // nobody there to talk
 }
 function setName(value) {
   state.name = value.replace(/\s+/g, ' ').trim();
@@ -1214,18 +1247,19 @@ function setText(id, value) {
   $(id).textContent = value;
 }
 function hud() {
-  fieldHud();
-  setText('score', state.score.toLocaleString());
-  setText('best', Math.max(state.best, state.score).toLocaleString());
-  setText('wave', state.wave);
-  const n = state.player.chsms;
+  const run = held ? held.state : state; // the home page shows the waiting run's numbers
+  fieldHud(run);
+  setText('score', run.score.toLocaleString());
+  setText('best', Math.max(run.best, run.score).toLocaleString());
+  setText('wave', run.wave);
+  const n = run.player.chsms;
   if (shown.chsms !== n) {
     setText('chsms', n);
     $('chsms').classList.toggle('last', n === 1);
     diamonds(n).forEach((f, i) => $('gauge').children[i].style.setProperty('--fill', n === 1 ? 0 : f));
     $('gauge').classList.toggle('last', n === 1);
   }
-  const fill = state.charge / layout.zeroize;
+  const fill = run.charge / layout.zeroize;
   if (shown.fill !== fill) {
     shown.fill = fill;
     $('zeroize').style.setProperty('--fill', fill);
@@ -1233,15 +1267,15 @@ function hud() {
   }
 }
 
-function fieldHud() {
-  const power = Math.round(state.energy * 100) / 100;
-  if (shown.power === power && shown.field === state.field) return;
+function fieldHud(run) {
+  const power = Math.round(run.energy * 100) / 100;
+  if (shown.power === power && shown.field === run.field) return;
   shown.power = power;
-  shown.field = state.field;
+  shown.field = run.field;
   const b = $('field');
   b.style.setProperty('--fill', power);
-  b.classList.toggle('on', state.field);
-  b.setAttribute('aria-pressed', state.field);
+  b.classList.toggle('on', run.field);
+  b.setAttribute('aria-pressed', run.field);
 }
 
 function showPanel(title, text, action, solid) {
@@ -1253,16 +1287,19 @@ function showPanel(title, text, action, solid) {
     : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);
   $('levels').hidden = state.mode === 'paused';
-  $('guide').hidden = $('name').hidden = state.mode !== 'title';
+  $('guide').hidden = $('greet').hidden = state.mode !== 'title';
   $('panel').classList.toggle('title', state.mode === 'title');
   $('panel').hidden = false;
+  $('new').hidden = !(held && state.mode === 'title');
+  $('start').classList.toggle('three', !$('new').hidden);
+  $('home').disabled = state.mode === 'title';
   $('zeroize').disabled = $('field').disabled = true;
   $('pause').disabled = state.mode !== 'paused';
   if (document.activeElement !== $('name')) $('play').focus({ preventScroll: true });
 }
 function hidePanel() {
   $('panel').hidden = true;
-  $('zeroize').disabled = $('field').disabled = false;
+  $('zeroize').disabled = $('field').disabled = $('home').disabled = false;
   $('pause').disabled = false;
   labelPause('Pause');
   document.activeElement?.blur();
@@ -1285,10 +1322,11 @@ function togglePause() {
   }
 }
 
-// On phones all four buttons sit under the field, in reach of a thumb.
+// On phones the four buttons used in play sit under the field, in reach of a thumb. Home stays out of the way at the top.
 function placeControls() {
   const phone = layout === LAYOUTS.phone;
   (phone ? $('powers') : $('system')).append($('sound'), $('pause'));
+  (phone ? document.querySelector('header') : $('system')).append($('home'));
   if (document.body.classList.toggle('phone', phone)) document.body.append($('powers'));
   else document.querySelector('header').insertBefore($('powers'), $('system'));
 }
@@ -1398,7 +1436,7 @@ async function loadVoice(cheer) {
   } catch { /* the caption still shows, and the mouth keeps its silent track */ }
 }
 function speak(cheer) {
-  if (!audio || !soundOn || !cheer.voice) return;
+  if (!audio || !soundOn || !greeting.voice || !cheer.voice) return;
   const voice = audio.createBufferSource(), gain = audio.createGain();
   voice.buffer = cheer.voice;
   gain.gain.value = 0.5;
@@ -1419,10 +1457,11 @@ function toggleSound() {
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'fire', ArrowUp: 'fire' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.target === $('name')) { if (e.code === 'Enter' && !e.isComposing) startGame(); return; } // typing, not playing
+  if (e.target === $('name')) { if (e.code === 'Enter' && !e.isComposing) playOrResume(); return; } // typing, not playing
   if (state.mode === 'guide') { e.preventDefault(); if (!e.repeat) closeGuide(); return; }
   if (e.code === 'KeyM' && !e.repeat) toggleSound();
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
+  if (e.code === 'KeyH' && !e.repeat) goHome();
   if (state.mode !== 'play') return;
   if (e.code === 'KeyZ') zeroize();
   if (e.code === 'KeyF' && !e.repeat) toggleField();
@@ -1455,17 +1494,20 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
 });
 
 $('levels').addEventListener('change', e => setLevel(e.target.value));
-$('play').addEventListener('click', () => {
-  if (state.mode === 'paused') togglePause(); else startGame();
-});
+function playOrResume() {
+  if (state.mode === 'paused') togglePause(); else if (held) resumeHeld(); else startGame();
+}
+$('play').addEventListener('click', playOrResume);
+$('new').addEventListener('click', startGame);
 $('guide').addEventListener('click', openGuide);
 $('name').addEventListener('input', e => setName(e.target.value));
+for (const key of ['hsm', 'voice']) $(key).addEventListener('click', () => setGreeting(key, !greeting[key]));
 // Close on click, not press, so the same tap can't land on a button of the start page.
 document.querySelector('main').addEventListener('click', e => {
   if (state.mode === 'guide') { e.stopPropagation(); closeGuide(); }
 }, true);
 // Act on press, not click: a second finger never produces a click while the first one drags.
-for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound', toggleSound], ['pause', togglePause]]) {
+for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound', toggleSound], ['pause', togglePause], ['home', goHome]]) {
   $(id).addEventListener('pointerdown', e => { e.preventDefault(); act(); });
   $(id).addEventListener('click', e => { if (e.detail === 0) act(); }); // keyboard and assistive tech
   $(id).addEventListener('pointerup', () => $(id).blur());
@@ -1500,6 +1542,7 @@ addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); 
 setLevel(load('hsm-invaders-level'));
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
+for (const key of ['hsm', 'voice']) setGreeting(key, load(`hsm-invaders-${key}`) !== 'off');
 fit(true);
 showTitle();
 checkTurn();

@@ -320,13 +320,23 @@ function withName(text) {
   return state.name ? text.replace(/!$/, () => `, ${state.name}!`) : text;
 }
 // The two switches on the start page: the friendly u.trust after each wave, and its voice.
-const greeting = { hsm: true, voice: true, music: true };
+const greeting = { hsm: true, voice: true };
 function setGreeting(key, on) {
   greeting[key] = on;
   save(`hsm-invaders-${key}`, on ? 'on' : 'off');
   $('hsm').setAttribute('aria-pressed', greeting.hsm);
   $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
-  $('music').setAttribute('aria-pressed', greeting.music);
+}
+// The music button steps through these. New players start with Neon Relay.
+const SONGS = { off: 'off', keys: 'Midnight Keys', neon: 'Neon Relay' };
+let song = 'neon';
+function setSong(key) {
+  song = key;
+  save('hsm-invaders-music', key);
+  const button = $('music'), label = `Music: ${SONGS[key]}`;
+  button.dataset.song = key;
+  button.setAttribute('aria-label', label);
+  button.title = label;
 }
 function setName(value) {
   state.name = value.replace(/\s+/g, ' ').trim();
@@ -1340,11 +1350,11 @@ function draw() {
   ctx.drawImage(backdrop, 0, 0);
   if (state.mode === 'guide') { ctx.setTransform(scale, 0, 0, scale, 0, 0); drawGuide(ctx, state.guide); return; }
   if (scoresOpen()) return; // a quiet background for the list
-  if (state.mode === 'title') drawGrayed(); else drawWorld(ctx);
+  if (state.mode === 'title') drawDemo(); else drawWorld(ctx);
 }
 
-// Behind the home page the demo is gray and faint, and it fades out completely around the text and
-// buttons. The mask holds that soft-edged area and is only redrawn when the page has moved.
+// Behind the home page the demo keeps its colors but is very light, and it fades out completely around
+// the text and buttons. The mask holds that soft-edged area and is only redrawn when the page has moved.
 const mask = document.createElement('canvas');
 let maskFor = '';
 function measureMask() {
@@ -1365,29 +1375,21 @@ function measureMask() {
   for (let i = 0; i < 2; i++) c.fillRect(x - far - 8 * k, y - 4 * k, w + 16 * k, h + 8 * k);
 }
 
-const grayed = [document.createElement('canvas'), document.createElement('canvas')];
-function drawGrayed() {
-  const [color, gray] = grayed.map(layer => {
-    if (layer.width !== canvas.width || layer.height !== canvas.height) { layer.width = canvas.width; layer.height = canvas.height; }
-    const c = layer.getContext('2d');
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.globalCompositeOperation = 'source-over';
-    c.globalAlpha = 1;
-    c.clearRect(0, 0, layer.width, layer.height);
-    return c;
-  });
-  drawWorld(color);
-  gray.drawImage(grayed[0], 0, 0);
-  gray.globalCompositeOperation = 'saturation'; // takes the color out, but also fills the empty parts
-  gray.fillStyle = '#808080';
-  gray.fillRect(0, 0, canvas.width, canvas.height);
-  gray.globalCompositeOperation = 'destination-in'; // so cut the shapes out again
-  gray.drawImage(grayed[0], 0, 0);
+const demo = document.createElement('canvas');
+function drawDemo() {
+  if (demo.width !== canvas.width || demo.height !== canvas.height) { demo.width = canvas.width; demo.height = canvas.height; }
+  const c = demo.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 1;
+  c.clearRect(0, 0, demo.width, demo.height);
+  drawWorld(c);
   measureMask();
-  gray.globalCompositeOperation = 'destination-out';
-  gray.drawImage(mask, 0, 0);
-  ctx.globalAlpha = 0.45;
-  ctx.drawImage(grayed[1], 0, 0);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'destination-out';
+  c.drawImage(mask, 0, 0);
+  ctx.globalAlpha = 0.3;
+  ctx.drawImage(demo, 0, 0);
   ctx.globalAlpha = 1;
 }
 
@@ -1758,15 +1760,15 @@ function speak(cheer) {
 // The home page, the game and the high scores each have their own version of the tune. A pause is silent.
 let music = null;
 const TUNES = { title: 'home', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
-// Drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
+// The full drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
 const musicFeel = () => (state.mode === 'play'
   ? { drums: !!state.boss || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
   : { drums: scoresOpen(), quick: 1 });
 function updateMusic() {
-  const tune = soundOn && greeting.music && audio?.state === 'running' ? TUNES[state.mode] : undefined;
-  if (music?.name !== tune) {
+  const tune = soundOn && song !== 'off' && audio?.state === 'running' ? TUNES[state.mode] : undefined;
+  if (music?.name !== tune || (music && music.theme !== song)) {
     music?.stop();
-    music = tune ? playMusic(audio, output, tune, musicFeel) : null;
+    music = tune ? playMusic(audio, output, song, tune, musicFeel) : null;
   }
   music?.tick();
 }
@@ -1834,11 +1836,15 @@ $('new').addEventListener('click', startGame);
 $('guide').addEventListener('click', openGuide);
 $('name').addEventListener('input', e => setName(e.target.value));
 // The voice keeps its own setting while the u.trust is off. Choosing the voice then brings both back.
-for (const key of ['hsm', 'music']) $(key).addEventListener('click', () => setGreeting(key, !greeting[key]));
+$('hsm').addEventListener('click', () => setGreeting('hsm', !greeting.hsm));
 $('voice').addEventListener('click', () => {
   const on = !(greeting.hsm && greeting.voice);
   if (on) setGreeting('hsm', true);
   setGreeting('voice', on);
+});
+$('music').addEventListener('click', () => {
+  const songs = Object.keys(SONGS);
+  setSong(songs[(songs.indexOf(song) + 1) % songs.length]);
 });
 $('top').addEventListener('click', () => {
   showScores(loadScores());
@@ -1899,6 +1905,9 @@ setLevel(load('hsm-invaders-level'));
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
 for (const key of Object.keys(greeting)) setGreeting(key, load(`hsm-invaders-${key}`) !== 'off');
+// Earlier versions saved 'on', from before there was a choice.
+const savedSong = load('hsm-invaders-music');
+setSong(savedSong in SONGS ? savedSong : 'neon');
 fit(true);
 showTitle();
 checkTurn();

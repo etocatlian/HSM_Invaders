@@ -913,13 +913,15 @@ function hurt(unblockable) {
   openScores('over', 'Tamper detected', `You reached wave ${state.wave} with ${state.score.toLocaleString()} points.\n${record ? 'That is a new best score.' : `Your best is ${state.best.toLocaleString()}.`}`);
 }
 
+// The whole unit is on screen.
+const inView = e => e.x - e.w / 2 >= -EDGE && e.x + e.w / 2 <= W && e.y - e.h / 2 >= 0 && e.y + e.h / 2 <= H;
 function zeroize() {
   if (state.mode !== 'play' || state.charge < fullCharge()) return;
   state.blast = 1;
   state.shake = 1;
   clearAir();
   sfx('zeroize');
-  for (const e of state.enemies) if (e.y > 0) damage(e, 2);
+  for (const e of state.enemies) if (inView(e)) damage(e, e.hp);
   state.enemies = state.enemies.filter(e => e.hp > 0);
   // The Marvell and a full rack stay unharmed. They have to be shot.
   state.charge = 0; // the blast does not recharge itself

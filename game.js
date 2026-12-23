@@ -99,7 +99,7 @@ function detectLayout(aspect) {
   return aspect < 1 ? LAYOUTS.tablet : LAYOUTS.desktop;
 }
 
-const state = { mode: 'title', time: 0, wave: 1, score: 0, best: 0, level: 'medium' };
+const state = { mode: 'title', time: 0, wave: 1, score: 0, racks: 0, best: 0, level: 'medium' };
 const input = { left: false, right: false, fire: false, pointerX: null };
 
 // Each level keeps its own best score. Medium uses the key from before levels existed.
@@ -121,7 +121,7 @@ function loadScores() {
 // Adds a finished run and returns its entry, or null if it didn't make the list.
 function addHighScore(run, list) {
   if (!run.score) return null;
-  const entry = { name: state.name || '', score: run.score, wave: run.wave, level: run.level, date: new Date().toISOString() };
+  const entry = { name: state.name || '', score: run.score, racks: run.racks, wave: run.wave, level: run.level, date: new Date().toISOString() };
   const at = list.findIndex(s => s.score < entry.score);
   list.splice(at < 0 ? list.length : at, 0, entry);
   list.length = Math.min(list.length, TOP);
@@ -162,7 +162,12 @@ function showScores(list, mine) {
     const cell = text => { const td = row.insertCell(); td.textContent = text; return td; };
     cell(i + 1);
     const name = cell(s === mine ? '' : s.name || 'No name');
-    cell(Number(s.score).toLocaleString());
+    const score = cell(Number(s.score).toLocaleString());
+    if (Number.isInteger(s.racks)) { // scores from before the count have none
+      const racks = document.createElement('small');
+      racks.textContent = `${plural(s.racks, 'rack')} replaced`;
+      score.append(racks);
+    }
     const day = new Date(s.date);
     cell(isNaN(day) ? '' : day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
     if (s === mine) { // the new entry: filled with the name from the start page, and pressing it edits it
@@ -2056,6 +2061,7 @@ function hud() {
   fieldHud(run);
   setText('score', run.score.toLocaleString());
   setText('best', Math.max(run.best, run.score).toLocaleString());
+  setText('racks', run.racks);
   setText('wave', run.wave);
   const n = run.player.chsms;
   if (shown.chsms !== n) {

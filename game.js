@@ -1489,10 +1489,9 @@ const GUIDE = {
 };
 // The tour has two pages: moving and the enemies, then bonuses and powers. Phones stack the parts of a page,
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
-// On the first page the blasts keep the size they have in the game, so h leaves them out.
-const GUIDE_TALL = { h: 520, move: [34, 92, 67], shoot: [226, 275, 78] };
-const GUIDE_TALL_2 = { h: 652, catch: [38, 80, 46], use: [498, 542, 52], foot: 640 };
-const GUIDE_WIDE = { h: 600, move: [48, 104, 92], shoot: [48, 104, 92], use: [48, 106, 76], catch: [48, 102, 51], foot: 578 };
+const GUIDE_TALL = { move: [34, 92, 67], shoot: [226, 275, 78] };
+const GUIDE_TALL_2 = { h: 652, catch: [38, 80, 46], use: [498, 542, 52], foot: 632 };
+const GUIDE_WIDE = { h: 600, move: [48, 104, 92], shoot: [48, 104, 111.3], use: [48, 106, 76], catch: [48, 102, 51], foot: 570 };
 
 function drawMoveIcon(c) {
   drawUtrust(c, 0, 0, { ...state.player, w: WIDE }); // as wide as the HSMs below it, also with Compact on in a waiting run
@@ -1523,16 +1522,25 @@ function drawGuide(c, t, page) {
   c.fillStyle = 'rgb(232 243 249 / .8)';
   c.fillRect(0, 0, W, H);
   // Short screens shrink the whole page. Taller ones only spread its rows.
-  const levels = Object.keys(LEVELS), blasts = page === 1 ? 2 * Math.max(...levels.map(boomReach)) : 0;
-  // On a tall first page the blasts and the marks at the foot keep their distance to the last row, so only the rows above spread.
-  const z = Math.min(1, (H - (tall ? blasts : 0)) / g.h), mid = W / 2 / z;
-  const spread = tall && page === 1 ? 1 + (H / z - blasts / z - g.h) / (g.shoot[1] + 2 * g.shoot[2]) : H / z / g.h;
+  const size = tall ? GUIDE_TALL_2.h : g.h;
+  let z = Math.min(1, H / size), at = y => y * H / z / size;
+  const foot = at((tall ? GUIDE_TALL_2 : g).foot) * z;
+  // Both pages fill the same space. On a tall screen the first one takes its top and bottom from the second. Its last
+  // row stays right above the blasts, which don't shrink with the page, and only the rows above that one spread.
+  const levels = Object.keys(LEVELS), actual = layout === LAYOUTS.phone ? 1 : 0.9, last = g.shoot && g.shoot[1] + 2 * g.shoot[2];
+  const blasts = page === 1 ? 2 * actual * Math.max(...levels.map(boomReach)) : 0;
+  if (tall && page === 1) {
+    const [, second, gap] = GUIDE_TALL_2.use, top = at(GUIDE_TALL_2.catch[0]) * z, bottom = (at(second + gap) + 17) * z;
+    z = Math.min(1, (bottom - top - blasts) / (last + 42 - g.move[0]));
+    at = y => top / z + (y - g.move[0]) / (last - g.move[0]) * ((bottom - blasts - top) / z - 42);
+  }
+  const mid = W / 2 / z;
   c.save();
   c.scale(z, z);
   const apart = clamp(mid - 400, 0, 30); // wider screens keep the two columns further apart
   // Neither page is as wide as its columns, so a small shift puts what is seen in the middle.
-  const nudge = page === 1 ? (layout === LAYOUTS.phone ? -3.5 : tall ? 9 : 4) : tall ? -2.5 : -18;
-  const left = mid - nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid - nudge + 5 + apart, half = 190;
+  const nudge = page === 1 ? (layout === LAYOUTS.phone ? -3.5 : tall ? -4 : -11.5) : tall ? -2.5 : -18;
+  const left = mid - nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid - nudge + (page === 1 ? -10.5 : 5) + apart, half = 190;
 
   const write = (text, x, y, size, weight = 800, color = '#10202c', align = 'left') => {
     c.font = `${weight} ${size}px Saira, sans-serif`;
@@ -1547,23 +1555,23 @@ function drawGuide(c, t, page) {
     c.restore();
   };
   const fade = (start, paint) => from(start, 0.35, k => { c.globalAlpha = k; paint(); });
-  const heading = (start, text, x, y, color) => fade(start, () => write(text, x + half, y * spread, 25, 800, color, 'center'));
+  const heading = (start, text, x, y, color) => fade(start, () => write(text, x + half, at(y), 25, 800, color, 'center'));
 
   const row = (start, x, y, icon, name, what) => {
     from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c, t); });
     fade(start + 0.25, () => { write(name, x + 66, y - 10, 18); write(what, x + 66, y + 11, 15, 500, '#3b5261'); });
   };
-  const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.35, x, (part[1] + i * part[2]) * spread, ...item));
+  const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.35, x, at(part[1] + i * part[2]), ...item));
   if (page === 1) {
-    fade(0.1, () => write('Move', left + 158, g.move[0] * spread, 25, 800, BLUE));
+    fade(0.1, () => write('Move', left + 158, at(g.move[0]), 25, 800, BLUE));
     GUIDE.move.forEach(([icon, name, notes], i) => { // laid out like the HSMs below
-      const start = 0.3 + i * 0.35, y = (g.move[1] + i * g.move[2]) * spread, top = y - 1 - notes.length * 9;
+      const start = 0.3 + i * 0.35, y = at(g.move[1] + i * g.move[2]), top = y - 1 - notes.length * 9;
       from(start, 0.4, k => { c.translate(left + 72, y); c.scale(k, k); icon(c, t); });
       fade(start + 0.25, () => { write(name, left + 158, top, 20); notes.forEach((note, n) => write(note, left + 158, top + 20 + n * 18, 15, 500, '#3b5261')); });
     });
-    fade(1, () => write('Shoot', right + 158, g.shoot[0] * spread, 25, 800, BLUE));
+    fade(1, () => write('Shoot', right + 158, at(g.shoot[0]), 25, 800, BLUE));
     GUIDE.shoot.forEach((who, i) => {
-      const start = 1.2 + i * 0.9, y = (g.shoot[1] + i * g.shoot[2]) * spread, tx = right + 158;
+      const start = 1.2 + i * 0.9, y = at(g.shoot[1] + i * g.shoot[2]), tx = right + 158;
       from(start, 0.9, k => {
         const x = right + 72 + (1 - k) * (W / z - right + 60);
         if (k < 0.98) for (let n = 1; n < 6; n++) {
@@ -1580,7 +1588,7 @@ function drawGuide(c, t, page) {
       fade(start + 1.15, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
       from(start + 1.15, 0.45, k => { // what it throws
         c.globalAlpha = k;
-        c.translate(right + 348, y - (1 - k) * 60);
+        c.translate(right + (tall ? 353 : 348), y - (1 - k) * 60);
         c.scale(1.45, 1.45);
         drawCard(c, { kind: who.throws, x: 0, y: 0, a: who.throws === 'card' ? 0.35 : 0 });
       });
@@ -1588,14 +1596,14 @@ function drawGuide(c, t, page) {
 
     // The blasts of the three levels at their real size, one inside the other, around a chip.
     // They start where the HSMs do, right below the Marvell, which drops the chips.
-    const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = (g.shoot[1] + 2 * g.shoot[2]) * spread + 42 + big;
+    const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = at(last) + 42 + big;
     const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
     fade(4, () => { // the tops of the letters are level with the top of the circles
       c.font = '800 18px Saira, sans-serif'; c.textBaseline = 'middle';
       write('Chip blast radius', lx, y - big + c.measureText('C').actualBoundingBoxAscent, 18, 800, '#c23c00');
     });
     for (let i = levels.length - 1; i >= 0; i--) fade(4.4 + i * 0.3, () => {
-      const r = boomReach(levels[i]) / z, turn = [0.8, 0.27, -0.34][i]; // where on its circle each line starts
+      const r = actual * boomReach(levels[i]) / z, turn = [0.8, 0.27, -0.34][i]; // where on its circle each line starts
       const px = x + r * Math.cos(turn), py = y + r * Math.sin(turn), ly = y + big * (0.71 - i * 0.52);
       disc(c, x, y, r, BOOM.shades[i]);
       c.strokeStyle = '#c23c00'; c.lineWidth = 1.5;
@@ -1606,7 +1614,7 @@ function drawGuide(c, t, page) {
     });
     fade(4.4, () => {
       c.translate(x, y);
-      c.scale(1 / z, 1 / z);
+      c.scale(actual / z, actual / z);
       for (const p of [-5, 0, 5]) { // a white edge, or its gold pins get lost on the orange
         box(c, p - 2.2, -12, 4.4, 24, 1, '#fff');
         box(c, -12, p - 2.2, 24, 4.4, 1, '#fff');
@@ -1620,7 +1628,7 @@ function drawGuide(c, t, page) {
     rows(2.4, g.use, left, GUIDE.use);
   }
 
-  for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, g === GUIDE_TALL ? H / z - 22 : (g.foot - 8) * spread, 6, 6, n === page ? BLUE : '#a9c3d4'); // which page this is
+  for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, foot / z, 6, 6, n === page ? BLUE : '#a9c3d4'); // which page this is
   c.restore();
 }
 function openGuide() {

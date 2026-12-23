@@ -298,7 +298,7 @@ function resumeHeld() {
 }
 
 function showTitle() {
-  if (state.mode !== 'title') Object.assign(chase, { pass: calm ? CHASES.length - 1 : 0, t: 0 });
+  if (state.mode !== 'title') Object.assign(chase, { pass: 0, clock: 0 });
   state.mode = 'title';
   resetWorld();
   state.wave = 1;
@@ -1813,14 +1813,14 @@ function drawWorld(c) {
 const CHASES = [['nshield'], ['luna'], ['marvell'], ['nshield', 'luna', 'marvell']];
 const CHASE = { tall: 76, floor: 70, friend: 0.56, step: 120, gap: 170 }; // tall: the strip's height, which sets the size of everything in it
 const SCARED = { talk: 'curious', end: 'curious', grin: 'open' }, PROUD = { talk: 'star', end: 'star', grin: 'open' };
-const chase = { pass: calm ? CHASES.length - 1 : 0, t: 0 };
+const chase = { pass: 0, clock: 0 }; // clock: seconds into this run
 
 const chaseWidth = () => $('chase').clientWidth / $('chase').clientHeight * CHASE.tall;
+// Every run lasts as long as its section of the music, on any screen. Then the strip stays empty for a moment.
+const runTime = () => GALLOP_SECTIONS[chase.pass % CHASES.length].length;
 function moveChase(dt) {
-  const enemies = CHASES[chase.pass % CHASES.length].length;
-  const distance = chaseWidth() + CHASE.gap + enemies * CHASE.step + 90;
-  chase.t += dt * Math.max(160, chaseWidth() / 4.6) / distance;
-  if (chase.t >= 1.06) { chase.t = 0; chase.pass++; }
+  chase.clock += dt;
+  if (chase.clock >= runTime() + GALLOP.pause) { chase.clock = 0; chase.pass++; }
 }
 function drawChase() {
   const page = $('chase'), c = page.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1831,13 +1831,15 @@ function drawChase() {
   c.clearRect(0, 0, w, h);
   c.scale(h / CHASE.tall, h / CHASE.tall);
 
-  const width = chaseWidth(), turn = chase.pass % CHASES.length, who = CHASES[turn], brave = turn === CHASES.length - 1;
-  const way = chase.pass % 2 ? -1 : 1, t = state.time, move = calm ? 0 : 1;
+  const pass = calm ? CHASES.length - 1 : chase.pass, run = chase.clock / runTime(); // reduced motion: a still picture
+  if (run > 1 && !calm) return;
+  const width = chaseWidth(), turn = pass % CHASES.length, who = CHASES[turn], brave = turn === CHASES.length - 1;
+  const way = pass % 2 ? -1 : 1, t = state.time, move = calm ? 0 : 1;
   const train = CHASE.gap + (who.length - 1) * CHASE.step;
-  const lead = calm ? (width + train) / 2 : -75 + chase.t * (width + train + 150);
+  const lead = calm ? (width + train) / 2 : -75 + run * (width + train + 150);
   // Along the run, measured from the edge they come in by. The one behind keeps nearly catching up.
   const at = d => (way > 0 ? d : width - d);
-  const lunge = move * Math.sin(chase.t * 15) * 13;
+  const lunge = move * Math.sin(run * 15) * 13;
   const friend = brave ? lead - train + lunge : lead;
   const foe = i => (brave ? lead - i * CHASE.step : lead - CHASE.gap - i * CHASE.step + lunge);
 
@@ -2120,9 +2122,10 @@ function speak(cheer) {
   music?.duck(cheer.voice.duration);
 }
 
-// The home page, the game and the high scores each have their own version of the tune. A pause is silent.
+// How to play, the game and the high scores each have their own version of the chosen theme. A pause is silent.
+// On the home page the chase has its own music, whichever theme is chosen.
 let music = null;
-const TUNES = { title: 'home', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
+const TUNES = { title: 'chase', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
 // The full drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
 const musicFeel = () => (state.mode === 'play'
   ? { drums: !!state.boss || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
@@ -2130,9 +2133,9 @@ const musicFeel = () => (state.mode === 'play'
 function updateMusic() {
   const wanted = state.mode === 'play' ? playMusicIsOn() : song !== 'off';
   const tune = wanted && audio?.state === 'running' ? TUNES[state.mode] : undefined;
-  if (music?.name !== tune || (music && music.theme !== song)) {
+  if (music?.name !== tune || (tune && tune !== 'chase' && music.theme !== song)) {
     music?.stop();
-    music = tune ? playMusic(audio, output, song, tune, musicFeel) : null;
+    music = !tune ? null : tune === 'chase' ? playGallop(audio, output, () => chase) : playMusic(audio, output, song, tune, musicFeel);
   }
   music?.tick();
 }
@@ -2261,7 +2264,7 @@ function frame(now) {
   while (bank >= STEP) {
     bank -= STEP;
     if (state.mode === 'guide') { state.guide += STEP; state.time += STEP; }
-    if (state.mode === 'title' && !calm) { state.time += STEP; moveChase(STEP); }
+    if (state.mode === 'title') { moveChase(STEP); if (!calm) state.time += STEP; }
     if (state.mode === 'play' || (scoresOpen() && !calm)) update(STEP);
   }
   draw();

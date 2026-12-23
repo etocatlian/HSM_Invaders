@@ -126,12 +126,30 @@ const THEMES = {
   keys: { arrangements: ARRANGEMENTS, bars: THEME.chords.length, intro: fanfare, bar: playBar, band: makeBand },
 };
 
-// Plays one arrangement of a theme until stop(). feel() is asked before every bar: { drums, quick }.
 const MUSIC_VOLUME = 0.45, UNDER_VOICE = 0.12;
-function playMusic(audio, output, theme, name, feel) {
-  const { arrangements, bars, ...play } = THEMES[theme], a = arrangements[name], band = play.band(audio, output, a), level = band.mix.gain;
-  let queue = [], bar = a.intro ? -1 : 0, next = audio.currentTime + 0.12;
+// The volume of a playing piece: sets it, and gives the ways to turn it down.
+function musicLevel(audio, mix) {
+  const level = mix.gain;
   level.value = MUSIC_VOLUME;
+  return {
+    duck(secs) { // steps back while the u.trust talks
+      const t = audio.currentTime;
+      level.setTargetAtTime(UNDER_VOICE, t, 0.06);
+      level.setTargetAtTime(MUSIC_VOLUME, t + secs, 0.25);
+    },
+    stop() {
+      const t = audio.currentTime;
+      level.cancelScheduledValues(t);
+      level.setTargetAtTime(0, t, 0.06);
+      setTimeout(() => mix.disconnect(), 600);
+    },
+  };
+}
+
+// Plays one arrangement of a theme until stop(). feel() is asked before every bar: { drums, quick }.
+function playMusic(audio, output, theme, name, feel) {
+  const { arrangements, bars, ...play } = THEMES[theme], a = arrangements[name], band = play.band(audio, output, a);
+  let queue = [], bar = a.intro ? -1 : 0, next = audio.currentTime + 0.12;
   return {
     theme, name,
     // Called on every frame. Notes are handed over just ahead of time, so nothing piles up while the page sleeps.
@@ -149,16 +167,6 @@ function playMusic(audio, output, theme, name, feel) {
         if (t > now - 0.05) band.play(n, Math.max(t, now), a.duty);
       }
     },
-    duck(secs) { // steps back while the u.trust talks
-      const t = audio.currentTime;
-      level.setTargetAtTime(UNDER_VOICE, t, 0.06);
-      level.setTargetAtTime(MUSIC_VOLUME, t + secs, 0.25);
-    },
-    stop() {
-      const t = audio.currentTime;
-      level.cancelScheduledValues(t);
-      level.setTargetAtTime(0, t, 0.06);
-      setTimeout(() => band.mix.disconnect(), 600);
-    },
+    ...musicLevel(audio, band.mix),
   };
 }

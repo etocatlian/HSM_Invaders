@@ -1810,7 +1810,7 @@ function drawWorld(c) {
 
 // The chase on the home page, in the spirit of the breaks in old maze games.
 // Each pass runs the opposite way to the one before. In the last one the u.trust turns the tables.
-const CHASES = [['nshield'], ['luna'], ['marvell'], ['nshield', 'luna', 'marvell'], ['nshield', 'luna', 'marvell']];
+const CHASES = [['nshield'], ['luna'], ['marvell'], ['nshield', 'luna', 'marvell']];
 const CHASE = { tall: 76, floor: 70, friend: 0.56, step: 120, gap: 170 }; // tall: the strip's height, which sets the size of everything in it
 const SCARED = { talk: 'curious', end: 'curious', grin: 'open' }, PROUD = { talk: 'star', end: 'star', grin: 'open' };
 const chase = { pass: calm ? CHASES.length - 1 : 0, t: 0 };

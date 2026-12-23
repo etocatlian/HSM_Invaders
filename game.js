@@ -133,7 +133,7 @@ function addHighScore(run, list) {
 let openedAt = 0;
 function openScores(mode, title, text) {
   state.mode = mode;
-  document.body.classList.add('reading');
+  document.body.classList.add('full');
   document.body.classList.remove('ready');
   showPanel(title, text, 'Play', false);
   startDemo();
@@ -151,9 +151,8 @@ function startDemo() {
 }
 function closeScores(calmFor) {
   if (state.mode === 'over' && performance.now() - openedAt < calmFor) return;
-  document.body.classList.remove('reading', 'ready');
+  document.body.classList.remove('ready');
   document.activeElement?.blur();
-  fit(true);
   showTitle();
 }
 function showScores(list, mine) {
@@ -266,10 +265,11 @@ function say(text) { state.banner = text; state.bannerTime = 1.8; }
 function startGame() {
   if (held) addHighScore(held.state, loadScores()); // the waiting run ends here
   held = null;
+  document.body.classList.remove('full');
+  state.mode = 'play';
   fit(true);
   resetWorld();
   state.score = 0;
-  state.mode = 'play';
   startWave(1);
   hidePanel();
   sfx('start');
@@ -282,7 +282,6 @@ function goHome() {
   if (state.mode === 'play' || state.mode === 'paused') {
     saveBest();
     held = { state: { ...state }, layout, W, H };
-    fit(true);
     showTitle();
   }
 }
@@ -292,6 +291,7 @@ function resumeHeld() {
   setLevel(held.state.level);
   Object.assign(state, held.state, { name, mode: 'play' });
   held = null;
+  document.body.classList.remove('full');
   placeControls();
   fit(false);
   hidePanel();
@@ -300,6 +300,8 @@ function resumeHeld() {
 function showTitle() {
   if (state.mode !== 'title') Object.assign(chase, { pass: 0, clock: 0 });
   state.mode = 'title';
+  document.body.classList.add('full'); // every page but the game itself takes the whole window
+  fit(true);
   resetWorld();
   state.wave = 1;
   showPanel('HSM Invaders', 'The nShields and Lunas are leaving their racks. Slide your u.trust into place and answer with blue diamonds.', held ? 'Resume' : 'Play', false);
@@ -1679,7 +1681,7 @@ function drawGuide(c, t, page) {
 function openGuide() {
   state.mode = 'guide';
   $('panel').hidden = true;
-  document.body.classList.add('reading');
+  document.body.classList.add('full');
   fit(true);
   turnGuide(1);
 }
@@ -1695,9 +1697,7 @@ function turnGuide(page) {
 // A press on the first page opens the second, and a press on the second goes back to the home page.
 function pressGuide() { if (state.page === 1) turnGuide(2); else closeGuide(); }
 function closeGuide() {
-  document.body.classList.remove('reading');
   $('live').textContent = '';
-  fit(true);
   showTitle();
 }
 
@@ -1879,7 +1879,7 @@ function setText(id, value) {
   $(id).textContent = value;
 }
 function hud() {
-  const run = held ? held.state : state; // the home page shows the waiting run's numbers
+  const run = held ? held.state : state;
   fieldHud(run);
   setText('score', run.score.toLocaleString());
   setText('best', Math.max(run.best, run.score).toLocaleString());
@@ -1976,7 +1976,7 @@ function checkTurn() {
 
 function fit(reshape) {
   const box = canvas.parentElement.getBoundingClientRect();
-  const strip = () => (layout === LAYOUTS.phone || state.mode === 'guide' || scoresOpen() ? 0 : STRIP);
+  const strip = () => (layout === LAYOUTS.phone || !(state.mode === 'play' || state.mode === 'paused') ? 0 : STRIP);
   if (reshape) {
     layout = detectLayout(box.width / Math.max(1, box.height));
     [W, H] = layout.field((box.width - strip()) / Math.max(1, box.height));
@@ -2249,8 +2249,8 @@ addEventListener('blur', () => { if (state.mode === 'play') togglePause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) hush?.pause(); if (document.hidden && state.mode === 'play') togglePause(); });
 new ResizeObserver(() => {
   const title = state.mode === 'title';
-  fit(title || state.mode === 'guide' || scoresOpen());
   if (title) showTitle();
+  else fit(state.mode === 'guide' || scoresOpen());
   checkTurn();
 }).observe(canvas.parentElement);
 
@@ -2273,7 +2273,7 @@ function frame(now) {
   updateMusic();
   requestAnimationFrame(frame);
 }
-addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); showTitle(); } });
+addEventListener('hashchange', () => { if (state.mode === 'title') showTitle(); });
 
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
@@ -2286,7 +2286,6 @@ setLevel(current ? load('hsm-invaders-level') : 'medium');
 const savedSong = load('hsm-invaders-music');
 setPlayMusic(current && load('hsm-invaders-play-music') === 'on');
 setSong(current && savedSong in SONGS ? savedSong : 'off');
-fit(true);
 showTitle();
 checkTurn();
 requestAnimationFrame(frame);

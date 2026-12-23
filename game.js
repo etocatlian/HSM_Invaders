@@ -1489,8 +1489,7 @@ const GUIDE = {
 };
 // The tour has two pages: moving and the enemies, then bonuses and powers. Phones stack the parts of a page,
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
-// On the first page the blasts are the same on every phone, whatever its height, so h leaves them out.
-const GUIDE_BLAST = 0.85; // chip and blasts alike, against their size in the game
+// On the first page the blasts keep the size they have in the game, so h leaves them out.
 const GUIDE_TALL = { h: 552, title: 48, move: [92, 133, 55], shoot: [258, 307, 78] };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
 const GUIDE_WIDE = { h: 600, title: 46, move: [104, 154, 80], shoot: [104, 154, 80], use: [112, 166, 66], catch: [112, 154, 44.5], foot: 576 };
@@ -1524,15 +1523,16 @@ function drawGuide(c, t, page) {
   c.fillStyle = 'rgb(232 243 249 / .8)';
   c.fillRect(0, 0, W, H);
   // Short screens shrink the whole page. Taller ones only spread its rows.
-  const levels = Object.keys(LEVELS), blasts = page === 1 ? 2 * GUIDE_BLAST * Math.max(...levels.map(boomReach)) : 0;
+  const levels = Object.keys(LEVELS), blasts = page === 1 ? 2 * Math.max(...levels.map(boomReach)) : 0;
   // On a tall first page the blasts and the marks at the foot keep their distance to the last row, so only the rows above spread.
   const z = Math.min(1, (H - (tall ? blasts : 0)) / g.h), mid = W / 2 / z;
   const spread = tall && page === 1 ? 1 + (H / z - blasts / z - g.h) / (g.shoot[1] + 2 * g.shoot[2]) : H / z / g.h;
   c.save();
   c.scale(z, z);
   const apart = clamp(mid - 400, 0, 30); // wider screens keep the two columns further apart
-  const nudge = page === 1 && !tall ? 8 : 0; // the right column of the first page is a little narrow
-  const left = mid + nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid + nudge + 5 + apart, half = 190;
+  // The bigger blasts of large screens push their labels to the right, so there the first page moves left to stay centered.
+  const nudge = page === 1 && layout !== LAYOUTS.phone ? (tall ? 9 : 4) : 0;
+  const left = mid - nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid - nudge + 5 + apart, half = 190;
 
   const write = (text, x, y, size, weight = 800, color = '#10202c', align = 'left') => {
     c.font = `${weight} ${size}px Saira, sans-serif`;
@@ -1588,16 +1588,16 @@ function drawGuide(c, t, page) {
       });
     });
 
-    // The blasts of the three levels, true to the chip's size, one inside the other, around a chip.
+    // The blasts of the three levels at their real size, one inside the other, around a chip.
     // They start where the HSMs do, right below the Marvell, which drops the chips.
     const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = (g.shoot[1] + 2 * g.shoot[2]) * spread + 42 + big;
     const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
     fade(4, () => { // the tops of the letters are level with the top of the circles
-      c.font = '800 22px Saira, sans-serif'; c.textBaseline = 'middle';
-      write('Chip blast radius', lx, y - big + c.measureText('C').actualBoundingBoxAscent, 22, 800, '#c23c00');
+      c.font = '800 18px Saira, sans-serif'; c.textBaseline = 'middle';
+      write('Chip blast radius', lx, y - big + c.measureText('C').actualBoundingBoxAscent, 18, 800, '#c23c00');
     });
     for (let i = levels.length - 1; i >= 0; i--) fade(4.4 + i * 0.3, () => {
-      const r = GUIDE_BLAST * boomReach(levels[i]) / z, turn = [0.8, 0.27, -0.34][i]; // where on its circle each line starts
+      const r = boomReach(levels[i]) / z, turn = [0.8, 0.27, -0.34][i]; // where on its circle each line starts
       const px = x + r * Math.cos(turn), py = y + r * Math.sin(turn), ly = y + big * (0.71 - i * 0.52);
       disc(c, x, y, r, BOOM.shades[i]);
       c.strokeStyle = '#c23c00'; c.lineWidth = 1.5;
@@ -1608,7 +1608,7 @@ function drawGuide(c, t, page) {
     });
     fade(4.4, () => {
       c.translate(x, y);
-      c.scale(GUIDE_BLAST / z, GUIDE_BLAST / z);
+      c.scale(1 / z, 1 / z);
       for (const p of [-5, 0, 5]) { // a white edge, or its gold pins get lost on the orange
         box(c, p - 2.2, -12, 4.4, 24, 1, '#fff');
         box(c, -12, p - 2.2, 24, 4.4, 1, '#fff');

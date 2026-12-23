@@ -1467,7 +1467,6 @@ const GUIDE = {
     { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), throws: 'key', note: 'Aims its keys at you' },
     { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), throws: 'chip', note: 'Drops explosive chips' },
   ],
-  boom: ['Chip blast radius', 'Chips flash first. The level sets the blast size'],
   move: [
     [drawMoveIcon, touchFirst ? 'Drag to move' : 'Arrow keys or mouse to move', touchFirst ? 'You fire for as long as you drag' : 'Hold Space or the mouse button to fire'],
     [drawCountIcon, `${CHSMS} cHSMs`, 'Lose them all and the game is over'],
@@ -1492,9 +1491,9 @@ const GUIDE = {
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 // On the first page the blasts keep the size they have in the game, so h leaves them out, and what follows
 // them (cost, foot) counts from their lower edge.
-const GUIDE_TALL = { h: 592, title: 28, move: [72, 108, 43], shoot: [198, 250, 82], boom: [478, 504], blasts: 522, cost: 546, foot: 590 };
+const GUIDE_TALL = { h: 576, title: 28, move: [72, 108, 43], shoot: [198, 250, 82], boom: 482, blasts: 506, cost: 530, foot: 574 };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
-const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], boom: [98, 128], blasts: 154, cost: 190, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
+const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], boom: 98, blasts: 128, cost: 164, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
 
 function drawMoveIcon(c) {
   c.scale(0.44, 0.44);
@@ -1584,20 +1583,20 @@ function drawGuide(c, t, page) {
     });
 
     // The blasts of the three levels at their real size, one inside the other. A chip falls into the middle,
-    // flashes and explodes over and over, each time as on the next level.
-    heading(4, GUIDE.boom[0], right, g.boom[0], '#c23c00');
-    fade(4.2, () => write(GUIDE.boom[1], right + half, g.boom[1] * spread, 15, 500, '#3b5261', 'center'));
-    const below = blasts / z, big = below / 2, x = right + half - 44, y = (g.blasts + big) * spread;
+    // flashes and explodes over and over, each time as on the next level. They start where the HSMs do.
+    heading(4, 'Chip blast radius', right, g.boom, '#c23c00');
+    const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = (g.blasts + big) * spread;
     const start = 4.4, now = calm ? 0 : (t - start) % 2.4, turn = Math.floor(Math.max(0, t - start) / 2.4) % levels.length;
     for (let i = levels.length - 1; i >= 0; i--) fade(start + i * 0.3, () => {
       const r = boomReach(levels[i]) / z, down = 1 - i; // Hard is named at the top, Easy at the bottom
       const px = x + r * Math.cos(down * 0.8), py = y + r * Math.sin(down * 0.8), ly = y + down * big * 0.68;
+      const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
       disc(c, x, y, r, BOOM.shades[i]);
       c.strokeStyle = '#c23c00'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
-      c.beginPath(); c.moveTo(px, py); c.lineTo(x + big + 20, ly); c.stroke();
+      c.beginPath(); c.moveTo(px, py); c.lineTo(lx - 7, ly); c.stroke();
       disc(c, px, py, 3, '#c23c00');
-      write(levels[i][0].toUpperCase() + levels[i].slice(1), x + big + 27, ly, 17, 600);
+      write(levels[i][0].toUpperCase() + levels[i].slice(1), lx, ly, 17, 600);
     });
     fade(start, () => {
       if (now < 1.6) drawCard(c, { kind: 'chip', x, y: calm ? y : y - (1.6 - now) * 18, boom: calm ? 0 : y, vy: 18 });
@@ -1626,7 +1625,7 @@ function turnGuide(page) {
   state.guide = calm ? 60 : 0; // with reduced motion the finished page shows at once
   $('live').textContent = (page === 1
     ? ['How to play, page 1 of 2.', ...GUIDE.move.map(([, name, what]) => `${name}: ${what}.`), ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.note}.`),
-      `${GUIDE.boom[0]}. ${GUIDE.boom.slice(1).join(' ')}.`, 'Press anywhere for the next page.']
+      'Chips flash, then explode. The harder the level, the bigger the blast.', 'Press anywhere for the next page.']
     : ['Page 2 of 2.', ...GUIDE.catch.map(([kind, what]) => `Catch ${PICKUPS[kind].label}: ${what}.`),
       ...GUIDE.use.map(([, name, what]) => `${name}: ${what}.`), 'Press anywhere to go back.']).join(' ');
 }

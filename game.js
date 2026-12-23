@@ -2326,7 +2326,7 @@ function speak(cheer) {
 // button (#tune) and N key for the game.
 let music = null;
 const TUNES = { title: 'ride', guide: 'ride', over: 'ride', scores: 'ride' };
-const GRAND = 58; // the bar where the ride turns to B major and everybody plays. The end of a game starts there.
+const GRAND = 58; // the bar where the ride turns to B major. The end of a game starts there.
 // The full drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
 const musicFeel = () => (state.mode === 'play'
   ? { drums: !!(state.boss || state.refit) || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
@@ -2334,10 +2334,10 @@ const musicFeel = () => (state.mode === 'play'
 function updateMusic() {
   const wanted = state.mode === 'play' ? playMusicIsOn() : song !== 'off';
   const tune = wanted && audio?.state === 'running' ? TUNES[state.mode] : undefined;
-  if (music?.name !== tune || (tune && tune !== 'chase' && tune !== 'ride' && music.theme !== song)) {
+  if (music?.name !== tune || (tune && tune !== 'chase' && music.theme !== song)) {
     music?.stop();
     music = !tune ? null : tune === 'chase' ? playGallop(audio, output, () => chase)
-      : tune === 'ride' ? playRide(audio, output, state.mode === 'over' ? GRAND : 0) : playMusic(audio, output, song, tune, musicFeel);
+      : playMusic(audio, output, song, tune, musicFeel, state.mode === 'over' ? GRAND : 0);
   }
   music?.tick();
 }

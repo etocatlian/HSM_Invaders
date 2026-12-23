@@ -1491,9 +1491,9 @@ const GUIDE = {
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 // On the first page the blasts keep the size they have in the game, so h leaves them out, and foot
 // counts from their lower edge.
-const GUIDE_TALL = { h: 558, title: 28, move: [72, 108, 43], shoot: [198, 250, 82], boom: 482, blasts: 508, foot: 556 };
+const GUIDE_TALL = { h: 528, title: 28, move: [72, 108, 43], shoot: [198, 250, 82], blasts: 476, foot: 526 };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
-const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], boom: 98, blasts: 128, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
+const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], blasts: 89, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
 
 function drawMoveIcon(c) {
   c.scale(0.44, 0.44);
@@ -1584,12 +1584,15 @@ function drawGuide(c, t, page) {
 
     // The blasts of the three levels at their real size, one inside the other, around a chip.
     // They start where the HSMs do.
-    heading(4, 'Chip blast radius', right, g.boom, '#c23c00');
     const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = (g.blasts + big) * spread;
+    const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
+    fade(4, () => { // the tops of the letters are level with the top of the circles
+      c.font = '800 22px Saira, sans-serif'; c.textBaseline = 'middle';
+      write('Chip blast radius', lx, y - big + c.measureText('C').actualBoundingBoxAscent, 22, 800, '#c23c00');
+    });
     for (let i = levels.length - 1; i >= 0; i--) fade(4.4 + i * 0.3, () => {
-      const r = boomReach(levels[i]) / z, down = 1 - i; // Hard is named at the top, Easy at the bottom
-      const px = x + r * Math.cos(down * 0.8), py = y + r * Math.sin(down * 0.8), ly = y + down * big * 0.68;
-      const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
+      const r = boomReach(levels[i]) / z, turn = [0.8, 0.27, -0.34][i]; // where on its circle each line starts
+      const px = x + r * Math.cos(turn), py = y + r * Math.sin(turn), ly = y + big * (0.71 - i * 0.52);
       disc(c, x, y, r, BOOM.shades[i]);
       c.strokeStyle = '#c23c00'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();

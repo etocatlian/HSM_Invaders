@@ -1490,7 +1490,7 @@ const GUIDE = {
 // The tour has two pages: moving and the enemies, then bonuses and powers. Phones stack the parts of a page,
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 // On the first page the blasts keep the size they have in the game, so h leaves them out.
-const GUIDE_TALL = { h: 552, title: 30, move: [72, 114, 56], shoot: [258, 307, 78] };
+const GUIDE_TALL = { h: 552, title: 48, move: [92, 133, 55], shoot: [258, 307, 78] };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
 const GUIDE_WIDE = { h: 600, title: 46, move: [104, 154, 80], shoot: [104, 154, 80], use: [112, 166, 66], catch: [112, 154, 44.5], foot: 576 };
 

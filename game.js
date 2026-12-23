@@ -1467,7 +1467,7 @@ const GUIDE = {
     { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), throws: 'key', note: 'Aims its keys at you' },
     { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), throws: 'chip', note: 'Drops explosive chips' },
   ],
-  boom: ['Every chip explodes', 'It flashes first. The level sets the blast size'],
+  boom: ['Chip blast radius', 'Chips flash first. The level sets the blast size'],
   move: [
     [drawMoveIcon, touchFirst ? 'Drag to move' : 'Arrow keys or mouse to move', touchFirst ? 'You fire for as long as you drag' : 'Hold Space or the mouse button to fire'],
     [drawCountIcon, `${CHSMS} cHSMs`, 'Lose them all and the game is over'],

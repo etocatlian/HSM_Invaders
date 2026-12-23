@@ -1582,12 +1582,11 @@ function drawGuide(c, t, page) {
       });
     });
 
-    // The blasts of the three levels at their real size, one inside the other. A chip falls into the middle,
-    // flashes and explodes over and over, each time as on the next level. They start where the HSMs do.
+    // The blasts of the three levels at their real size, one inside the other, around a chip.
+    // They start where the HSMs do.
     heading(4, 'Chip blast radius', right, g.boom, '#c23c00');
     const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = (g.blasts + big) * spread;
-    const start = 4.4, now = calm ? 0 : (t - start) % 2.4, turn = Math.floor(Math.max(0, t - start) / 2.4) % levels.length;
-    for (let i = levels.length - 1; i >= 0; i--) fade(start + i * 0.3, () => {
+    for (let i = levels.length - 1; i >= 0; i--) fade(4.4 + i * 0.3, () => {
       const r = boomReach(levels[i]) / z, down = 1 - i; // Hard is named at the top, Easy at the bottom
       const px = x + r * Math.cos(down * 0.8), py = y + r * Math.sin(down * 0.8), ly = y + down * big * 0.68;
       const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
@@ -1598,9 +1597,14 @@ function drawGuide(c, t, page) {
       disc(c, px, py, 3, '#c23c00');
       write(`${levels[i][0].toUpperCase() + levels[i].slice(1)} - 1 hit = ${plural(LEVELS[levels[i]].cost, 'cHSM')}`, lx, ly, 16, 600);
     });
-    fade(start, () => {
-      if (now < 1.6) drawCard(c, { kind: 'chip', x, y: calm ? y : y - (1.6 - now) * 18, boom: calm ? 0 : y, vy: 18 });
-      else if (now < 1.6 + BOOM.lasts) drawBoom(c, { x, y, r: boomReach(levels[turn]) / z, t: now - 1.6 });
+    fade(4.4, () => {
+      c.translate(x, y);
+      c.scale(1 / z, 1 / z);
+      for (const p of [-5, 0, 5]) { // a white edge, or its gold pins get lost on the orange
+        box(c, p - 2.2, -12, 4.4, 24, 1, '#fff');
+        box(c, -12, p - 2.2, 24, 4.4, 1, '#fff');
+      }
+      drawCard(c, { kind: 'chip', x: 0, y: 0 });
     });
   } else {
     heading(0.1, 'Catch', right, g.catch[0], BLUE);

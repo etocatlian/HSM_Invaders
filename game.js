@@ -53,6 +53,10 @@ const PICKUPS = {
 
 // Field size in game units. It follows the screen's shape and is fixed during a run.
 let W = 960, H = 600, scale = 1, backdrop = null;
+// Desktops and tablets keep a strip at the left for the two round power buttons. It looks like the rest of the
+// field and the u.trust can move into it, below the buttons, but the fleet stays out of it. STRIP is in screen pixels, EDGE in game units.
+const STRIP = 120;
+let EDGE = 0;
 
 // Desktops play on a wide field, phones on a tall one with bigger, fewer units. Tablets follow
 // the way they are held. Adding #phone or #desktop to the address previews either layout.
@@ -367,7 +371,7 @@ function movePlayer(p, dt) {
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   if (dir) { p.x += dir * speed * dt; input.pointerX = null; }
   else if (input.pointerX !== null) p.x += clamp(input.pointerX - p.x, -speed * 1.6 * dt, speed * 1.6 * dt);
-  p.x = clamp(p.x, p.w / 2 + 4, W - p.w / 2 - 4);
+  p.x = clamp(p.x, p.w / 2 + 4 - EDGE, W - p.w / 2 - 4);
   p.safe -= dt; p.tenant -= dt; p.tps -= dt; p.cool -= dt;
   if ((input.fire || state.mode === 'title') && p.cool <= 0) {
     p.cool = state.mode === 'title' ? 0.55 : p.tps > 0 ? 0.13 : 0.27;
@@ -462,7 +466,7 @@ function moveMarvell(dt) {
   }
   m.flash -= dt; m.t += dt;
   m.x -= (W + 140) / MARVELL.crossing * dt;
-  if (m.x < -70) { state.marvell = null; state.marvellIn = rand(...MARVELL.again); return; }
+  if (m.x < -70 - EDGE) { state.marvell = null; state.marvellIn = rand(...MARVELL.again); return; }
   const lv = LEVELS[state.level];
   if ((m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
   m.fire = 1.3;
@@ -600,7 +604,7 @@ function moveShots(dt) {
     const b = state.boss;
     if (b && hits(s, b)) { s.gone = true; hitBoss(b, 1, s.x, s.y); }
   }
-  state.shots = state.shots.filter(s => !s.gone && s.y > -20 && s.x > -20 && s.x < W + 20);
+  state.shots = state.shots.filter(s => !s.gone && s.y > -20 && s.x > -20 - EDGE && s.x < W + 20);
   state.enemies = state.enemies.filter(e => e.hp > 0);
 }
 
@@ -963,7 +967,7 @@ function drawCheer(c, { text, t, track, mood }) {
   const glow = c.createRadialGradient(0, 20, 20, 0, 20, 190 * z);
   glow.addColorStop(0, 'rgb(255 255 255 / .95)'); glow.addColorStop(1, 'rgb(255 255 255 / 0)');
   c.fillStyle = glow;
-  c.fillRect(-W / 2, -H * 0.46, W, H);
+  c.fillRect(-W / 2 - EDGE, -H * 0.46, W + EDGE, H);
 
   // The bubble pops up as the first word is spoken.
   c.save();
@@ -1177,13 +1181,13 @@ const silentTrack = text => Array.from({ length: Math.round(text.length * 4.2) }
 
 // A bright cold aisle in one-point perspective, painted once per resize.
 function paintBackdrop() {
-  const s = scale;
+  const s = scale, wide = W + EDGE;
   const cv = document.createElement('canvas');
   cv.width = canvas.width; cv.height = canvas.height;
   const c = cv.getContext('2d');
   c.scale(s, s);
-  const vx = W / 2, vy = H * 0.46;
-  const X = (side, z) => vx + side * (W / 2) / z;
+  const vx = wide / 2, vy = H * 0.46;
+  const X = (side, z) => vx + side * (wide / 2) / z;
   const Y = (v, z) => vy + v * (v < 0 ? vy : H - vy) / z;
   const quad = (pts, fill) => {
     c.fillStyle = fill;
@@ -1192,16 +1196,16 @@ function paintBackdrop() {
     c.closePath();
     c.fill();
   };
-  c.fillStyle = '#eef6fa'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#eef6fa'; c.fillRect(0, 0, wide, H);
   const far = 4.6;
-  quad([[0, H], [X(-1, far), Y(1, far)], [X(1, far), Y(1, far)], [W, H]], '#c4dbe7');
+  quad([[0, H], [X(-1, far), Y(1, far)], [X(1, far), Y(1, far)], [wide, H]], '#c4dbe7');
   c.strokeStyle = '#dcebf3';
   c.lineWidth = 2;
   for (let i = -4; i <= 4; i++) { c.beginPath(); c.moveTo(X(i / 4, 1), H); c.lineTo(X(i / 4, far), Y(1, far)); c.stroke(); }
   for (let z = 1.12; z < far; z *= 1.24) { c.beginPath(); c.moveTo(X(-1, z), Y(1, z)); c.lineTo(X(1, z), Y(1, z)); c.stroke(); }
   for (let z = 1.15; z < far; z *= 1.5) quad([[X(-0.3, z), Y(-1, z)], [X(0.3, z), Y(-1, z)], [X(0.3, z * 1.25), Y(-1, z * 1.25)], [X(-0.3, z * 1.25), Y(-1, z * 1.25)]], '#fff');
   quad([[X(-1, far), Y(-1, far)], [X(1, far), Y(-1, far)], [X(1, far), Y(1, far)], [X(-1, far), Y(1, far)]], '#f8fcfe');
-  diamond(c, vx, vy, W / far * 0.2, W / far * 0.2, '#a9cfe3');
+  diamond(c, vx, vy, wide / far * 0.2, wide / far * 0.2, '#a9cfe3');
   for (const side of [-1, 1]) {
     for (let z = 1, i = 0; z < far - 0.1; z *= 1.29, i++) {
       const z2 = Math.min(far, z * 1.27);
@@ -1218,11 +1222,11 @@ function paintBackdrop() {
   }
   c.globalAlpha = 0.45;
   for (const [x, y, r] of [[0.13, 0.2, 90], [0.21, 0.36, 40], [0.07, 0.42, 26], [0.88, 0.62, 80], [0.8, 0.78, 34], [0.95, 0.42, 30]]) {
-    diamond(c, x * W, y * H, r, r, '#e3f1f8');
+    diamond(c, x * wide, y * H, r, r, '#e3f1f8');
   }
   // A light veil keeps the play area calm behind the sprites.
   c.fillStyle = '#e6f2f8';
-  c.fillRect(0, 0, W, H);
+  c.fillRect(0, 0, wide, H);
   backdrop = cv;
 }
 
@@ -1411,7 +1415,7 @@ function drawDemo() {
 
 function drawWorld(c) {
   const jolt = calm ? 0 : state.shake * 5;
-  c.setTransform(scale, 0, 0, scale, rand(-jolt, jolt) * scale, rand(-jolt, jolt) * scale);
+  c.setTransform(scale, 0, 0, scale, (EDGE + rand(-jolt, jolt)) * scale, rand(-jolt, jolt) * scale);
   const p = state.player;
 
   for (const s of state.shots) {
@@ -1458,7 +1462,7 @@ function drawWorld(c) {
   c.textBaseline = 'middle';
   c.font = '800 18px Saira, sans-serif';
   c.fillStyle = '#10202c';
-  for (const f of state.floats) c.fillText(f.text, clamp(f.x, 60, W - 60), f.y);
+  for (const f of state.floats) c.fillText(f.text, clamp(f.x, 60 - EDGE, W - 60), f.y);
   if (state.bannerTime > 0 && state.banner && state.mode === 'play') {
     c.globalAlpha = Math.min(1, state.bannerTime * 2);
     c.font = `800 ${W < 700 ? 46 : 60}px Saira, sans-serif`;
@@ -1615,13 +1619,14 @@ function togglePause() {
   }
 }
 
+// On desktops and tablets the two power buttons are at the left of the field, well above the u.trust, the rest in the header.
 // On phones the four buttons used in play sit under the field, in reach of a thumb. Home stays out of the way at the top.
 function placeControls() {
   const phone = layout === LAYOUTS.phone;
   (phone ? $('powers') : $('system')).append($('sound'), $('pause'));
   (phone ? document.querySelector('header') : $('system')).append($('home'));
   if (document.body.classList.toggle('phone', phone)) document.body.append($('powers'));
-  else document.querySelector('header').insertBefore($('powers'), $('system'));
+  else $('panel').before($('powers'));
 }
 
 function checkTurn() {
@@ -1632,19 +1637,22 @@ function checkTurn() {
 
 function fit(reshape) {
   const box = canvas.parentElement.getBoundingClientRect();
-  const aspect = box.width / Math.max(1, box.height);
+  const strip = () => (layout === LAYOUTS.phone || state.mode === 'guide' ? 0 : STRIP);
   if (reshape) {
-    layout = detectLayout(aspect);
-    [W, H] = layout.field(aspect);
+    layout = detectLayout(box.width / Math.max(1, box.height));
+    [W, H] = layout.field((box.width - strip()) / Math.max(1, box.height));
     placeControls();
   }
-  const css = Math.min(box.width / W, box.height / H);
+  const css = Math.min((box.width - strip()) / W, box.height / H);
+  EDGE = strip() / css;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.style.width = `${W * css}px`;
+  canvas.style.width = `${(W + EDGE) * css}px`;
   canvas.style.height = `${H * css}px`;
-  canvas.width = Math.max(1, Math.round(W * css * dpr));
+  canvas.width = Math.max(1, Math.round((W + EDGE) * css * dpr));
   canvas.height = Math.max(1, Math.round(H * css * dpr));
-  scale = canvas.width / W;
+  scale = canvas.width / (W + EDGE);
+  $('powers').style.setProperty('--left', `${(box.width - (W + EDGE) * css) / 2}px`);
+  $('powers').style.setProperty('--bottom', `${(box.height - H * css) / 2 + 122 * css}px`); // well clear of the u.trust and its Distortion Field
   paintBackdrop();
 }
 
@@ -1825,11 +1833,16 @@ addEventListener('keyup', e => {
 
 const fieldX = e => {
   const r = canvas.getBoundingClientRect();
-  return (e.clientX - r.left) / r.width * W;
+  return (e.clientX - r.left) / r.width * (W + EDGE) - EDGE;
+};
+const nearPowers = e => {
+  const r = $('powers').getBoundingClientRect(), slack = 14;
+  return e.clientX < r.right + slack && e.clientY > r.top - slack && e.clientY < r.bottom + slack;
 };
 let finger = null;
 canvas.addEventListener('pointerdown', e => {
   if (state.mode !== 'play') return;
+  if (EDGE && e.pointerType !== 'mouse' && nearPowers(e)) return; // a finger that just missed a power button
   if (finger !== null && finger !== e.pointerId) { zeroize(); return; } // second finger
   finger = e.pointerId;
   canvas.setPointerCapture(e.pointerId);

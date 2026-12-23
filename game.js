@@ -42,7 +42,7 @@ const MARVELL = { crossing: 7, again: [2, 4], hits: 3, face: '#e8855c', points: 
 // Its chips blow up at a random height in the lower half of the field. They flash for the last moments before.
 // reach: how far the blast goes from the chip's center, in chip sizes, by level.
 const BOOM = {
-  chip: 22, warn: 0.6, grow: 0.12, hurts: 0.25, lasts: 0.5,
+  chip: 22, warn: 0.6, grow: 0.12, hurts: 0.25, lasts: 0.75,
   shades: ['#f0883f', '#f6b283', '#fbd9c0'], // the same orange for each level on How to play
   reach: { phone: { easy: 1, medium: 2, hard: 3 }, wide: { easy: 2, medium: 3, hard: 4 } },
 };
@@ -751,17 +751,26 @@ function moveCards(p, dt) {
   for (const c of state.cards) {
     c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt;
     if (state.field && inField(c)) { c.gone = true; buzz(c.x, c.y); }
-    else if (!c.lured && hits(c, p)) { c.gone = true; hurt(); }
+    else if (!c.lured && hits(c, p)) {
+      c.gone = true;
+      if (c.boom) blowUp(c, true);
+      hurt();
+    }
     else if (c.boom && c.y >= c.boom) {
       c.gone = true;
-      state.booms.push({ x: c.x, y: c.y, r: boomReach(), t: 0, spent: false });
-      burst(c.x, c.y, 14, MARVELL.spark);
-      sfx('boom');
+      blowUp(c);
     }
   }
   state.cards = state.cards.filter(c => !c.gone && c.y < H + 30);
 }
 
+// Every chip ends in a blast. spent: this one can't hurt, for a chip that hit the u.trust itself or a wave that is over.
+function blowUp(chip, spent = false) {
+  state.booms.push({ x: chip.x, y: chip.y, r: boomReach(), t: 0, spent });
+  for (const color of ['#ff7a1a', '#ffc928', '#14583a']) burst(chip.x, chip.y, 9, color);
+  state.shake = Math.max(state.shake, 0.4);
+  sfx('boom');
+}
 // The blast hurts once, while it opens up, and only where it can be seen.
 const boomSize = b => b.r * Math.min(1, b.t / BOOM.grow);
 function moveBooms(p, dt) {
@@ -773,10 +782,11 @@ function moveBooms(p, dt) {
   }
   state.booms = state.booms.filter(b => b.t < BOOM.lasts);
 }
-// Nothing in the air can hurt any more. Blasts already open only finish fading.
+// Nothing in the air can hurt any more. Open blasts finish fading, and chips still falling go off harmlessly.
 function clearAir() {
-  state.cards = [];
   for (const b of state.booms) b.spent = true;
+  for (const c of state.cards) if (c.boom) blowUp(c, true);
+  state.cards = [];
 }
 
 function movePickups(p, dt) {
@@ -1039,13 +1049,25 @@ function drawMarvell(c, m) {
   c.restore();
 }
 
+// A flash, then a jagged fireball that burns out inside the ring that marks how far the blast reaches.
 function drawBoom(c, b) {
-  const size = boomSize(b), left = 1 - b.t / BOOM.lasts;
-  c.globalAlpha = 0.55 * left;
+  const size = boomSize(b), k = b.t / BOOM.lasts, left = 1 - k;
+  const star = (r, inner, turn, color) => {
+    c.fillStyle = color;
+    c.beginPath();
+    for (let i = 0; i < 20; i++) {
+      const a = turn + i * Math.PI / 10, d = r * (i % 2 ? inner : 1 - 0.12 * (i % 3));
+      c.lineTo(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d);
+    }
+    c.fill();
+  };
+  c.globalAlpha = 0.3 * left;
   disc(c, b.x, b.y, size, '#ff8a3c');
-  c.globalAlpha = 0.8 * left;
-  disc(c, b.x, b.y, size * 0.55 * left, '#fff3d6');
-  c.globalAlpha = left;
+  c.globalAlpha = Math.min(1, left * 2.2);
+  star(size * (1 - 0.15 * k), 0.66, 0.2, '#e8400c');
+  star(size * 0.8 * (1 - 0.45 * k), 0.62, 0.5, '#ff9a1f');
+  star(size * 0.56 * (1 - 0.8 * k), 0.6, 0.1, '#ffe14d');
+  if (b.t < 0.1) disc(c, b.x, b.y, size, '#fffbe6');
   c.strokeStyle = '#c23c00';
   c.lineWidth = 3;
   c.beginPath(); c.arc(b.x, b.y, size, 0, TAU); c.stroke();

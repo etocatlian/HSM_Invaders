@@ -147,7 +147,8 @@ canvas {
 @media (hover: hover) { #hsm:hover, #voice:hover, #music:hover { background: #eef5fa; } }
 #hsm[aria-pressed=true], #voice[aria-pressed=true], #music:not([data-song=off]) { background: #cfe4f6; box-shadow: inset 0 0 0 3px var(--blue); }
 #hsm[aria-pressed=true] svg, #voice[aria-pressed=true] svg, #music:not([data-song=off]) svg { filter: none; opacity: 1; }
-#music:not([data-song=off]) .off, #music:not([data-song=keys]) .keys, #music:not([data-song=neon]) .neon, #music:not([data-song=foundry]) .foundry { display: none; }
+/* The older themes' pictures. */
+#music:not([data-song=keys]) .keys, #music:not([data-song=neon]) .neon, #music:not([data-song=foundry]) .foundry { display: none; }
 #hsm svg { max-width: 82%; }
 #start { display: flex; gap: 12px; }
 #new { min-height: 56px; padding: 0 28px; background: #0f3763; font-size: 20px; }

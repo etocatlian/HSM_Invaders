@@ -146,12 +146,13 @@ function musicLevel(audio, mix) {
   };
 }
 
-// Plays one arrangement of a theme until stop(). feel() is asked before every bar: { drums, quick }.
-function playMusic(audio, output, theme, name, feel) {
+// Plays one arrangement of a theme until stop(). feel() is asked before every bar: { drums, quick }. from: the first bar.
+function playMusic(audio, output, theme, name, feel, from = 0) {
   const { arrangements, bars, ...play } = THEMES[theme], a = arrangements[name], band = play.band(audio, output, a);
-  let queue = [], bar = a.intro ? -1 : 0, next = audio.currentTime + 0.12;
+  let queue = [], bar = a.intro ? -1 : from, next = audio.currentTime + 0.12;
   return {
     theme, name,
+    get bar() { return Math.max(0, bar); },
     // Called on every frame. Notes are handed over just ahead of time, so nothing piles up while the page sleeps.
     tick() {
       const now = audio.currentTime;

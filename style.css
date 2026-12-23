@@ -116,11 +116,12 @@ canvas {
 #scores { --caption: 22px; width: min(560px, 100%); margin: 6px 0 18px; border-collapse: collapse; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 #scores caption { padding-bottom: 6px; font-size: var(--caption); line-height: 1.2; font-weight: 800; }
 #scores thead { position: absolute; clip-path: inset(50%); }
-#scores td { height: 30px; padding: 0 8px; text-align: left; white-space: nowrap; background: #fff; border-bottom: 2px solid var(--ice); }
+#scores td { height: 44px; padding: 0 8px; text-align: left; white-space: nowrap; background: #fff; border-bottom: 2px solid var(--ice); }
 #scores td:first-child { width: 2.4em; font-weight: 800; color: var(--blue); }
 #scores td:nth-child(2) { max-width: 0; width: 50%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 #scores td:nth-child(3) { text-align: right; font-weight: 800; }
 #scores td:last-child { text-align: right; }
+#scores td small { display: block; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.15; color: #3b5261; }
 #scores .mine td { background: #cfe4f6; }
 #myName { width: 100%; height: 26px; margin: 0; padding: 0 6px; font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--blue); border-radius: 4px; }
 /* A name that is already there reads as plain text, with a pencil, until it is pressed. */
@@ -139,7 +140,7 @@ canvas {
 /* It gives way a little on windows too short for its full height. */
 #chase { position: static; transform: none; flex: 0 1 152px; min-height: 98px; width: 100vw; margin: 0; }
 #panel.over #text { margin: 4px 0 12px; font-size: 17px; }
-#panel.over #keys, #panel.over small { display: none; }
+#panel.over #keys, #panel.over > small { display: none; }
 /* Flat like the buttons below them. On looks like the chosen level, off is plain white. */
 #hsm, #voice, #music { flex: none; width: 62px; min-height: 46px; padding: 0; background: #fff; box-shadow: inset 0 0 0 2px #9db8c9; }
 #hsm svg, #voice svg, #music svg { display: block; width: auto; height: 26px; margin: auto; filter: grayscale(1); opacity: .4; }
@@ -188,7 +189,7 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   body:not(.phone) #system svg { display: block; }
 }
 /* Phone: scores and Home above the field, the buttons used in play below it. */
-.phone header { gap: 14px; min-height: 52px; padding: 6px 12px; }
+.phone header { gap: 10px; min-height: 52px; padding: 6px 10px; }
 .phone header p { flex: none; font-size: 13px; line-height: 1.2; }
 .phone header b { display: block; margin: 0; font-size: 18px; }
 .phone #system { display: none; }
@@ -269,6 +270,9 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   body:not(.phone) #panel.title #text { display: none; }
   body:not(.phone) #levels { margin: 10px 0; }
 }
+@media (max-height: 740px) {
+  #scores td { height: 35px; line-height: 1.1; }
+}
 @media (max-height: 520px) {
   header { padding-block: 3px; column-gap: 18px; }
   header p { line-height: 1; }
@@ -280,7 +284,8 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   #scores { --caption: 16px; font-size: 14px; }
   #chase { flex-basis: 98px; }
   #panel.title { padding-block: 10px; }
-  #scores td { height: 21px; border-width: 1px; }
+  #scores td { height: 28px; border-width: 1px; line-height: 1; }
+  #scores td small { font-size: 11px; line-height: 1; }
   #myName { height: 20px; }
   #levels { margin: 6px 0 8px; }
   #levels label { padding: 4px; }
@@ -294,8 +299,6 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
 }
 @media (max-height: 720px) {
   .phone #panel, .phone #panel.solid { padding-top: 0; }
-  .phone #panel.title #keys { display: none; } /* How to play covers it */
-  .phone #panel.title small { margin-top: auto; }
   .phone #panel.solid { background: rgb(220 235 243 / .85); }
   .phone #text { font-size: 16px; }
 }
@@ -303,7 +306,8 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   #panel.over h1, .phone #panel.over h1 { font-size: 28px; }
   #panel.over #text, .phone #panel.over #text { margin: 2px 0 4px; font-size: 15px; line-height: 1.25; }
   .phone #scores { --caption: 18px; font-size: 14px; }
-  .phone #scores td { height: 25px; }
+  .phone #scores td { height: 33px; line-height: 1.1; }
+  .phone #scores td small { font-size: 11px; line-height: 1; }
   .phone #chase { flex-basis: 88px; min-height: 66px; }
   .phone #myName { height: 23px; }
   .phone #panel.title { padding-block: 10px; }
@@ -313,8 +317,12 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   .phone #levels svg { width: 44px; height: 44px; }
   .phone #start { margin-top: 8px; }
 }
+@media (max-width: 374px) {
+  .phone #mood { display: none; } /* no room next to the rack count */
+  .phone #home { margin-left: auto; }
+}
 @media (max-width: 359px) {
-  .phone header { gap: 8px; padding-inline: 8px; }
+  .phone header { gap: 7px; padding-inline: 7px; }
   .phone #levels label { width: 94px; }
   .phone #name { padding: 0 2px; font-size: 16px; }
   .phone #greet { gap: 5px; }

@@ -517,6 +517,7 @@ function moveBoss(b, dt) {
 
 // Every regular wave has one Marvell card. If it gets away it comes back, with the hits it has
 // already taken, and the wave goes on until it is shot down.
+const newMarvell = () => ({ x: W + 70, y: 36, w: 128, h: 42, fire: 0.9, hp: state.marvellHp, t: 0, flash: 0 });
 function moveMarvell(dt) {
   const m = state.marvell, alone = !state.enemies.length;
   if (!m) {
@@ -525,7 +526,7 @@ function moveMarvell(dt) {
     state.marvellIn -= dt;
     if (state.marvellIn > 0) return;
     if (alone) say('Get the Marvell!');
-    state.marvell = { x: W + 70, y: 36, w: 128, h: 42, fire: 0.9, hp: state.marvellHp, t: 0, flash: 0 };
+    state.marvell = newMarvell();
     sfx('glide');
     return;
   }
@@ -919,10 +920,14 @@ function zeroize() {
   state.shake = 1;
   clearAir();
   sfx('zeroize');
-  for (const e of state.enemies) if (e.y > 0) damage(e, 2);
-  state.enemies = state.enemies.filter(e => e.hp > 0);
-  if (state.marvell) hitMarvell(MARVELL.hits);
-  if (state.boss) hitBoss(state.boss, 10, state.boss.x, state.boss.y);
+  for (const e of state.enemies) damage(e, e.hp);
+  state.enemies = [];
+  if (state.marvellHp) { // the wave's Marvell goes too, even while it waits outside the screen
+    state.marvell ??= newMarvell();
+    state.marvell.x = clamp(state.marvell.x, 70, W - 70);
+    hitMarvell(MARVELL.hits);
+  }
+  if (state.boss) hitBoss(state.boss, state.boss.hp, state.boss.x, state.boss.y);
   state.charge = 0; // the blast does not recharge itself
 }
 

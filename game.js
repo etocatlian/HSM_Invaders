@@ -1464,8 +1464,8 @@ const keyHint = key => (touchFirst ? '' : ` (${key})`);
 const GUIDE = {
   shoot: [
     { maker: 'nshield', name: 'nShield', facts: worth(MAKERS.nshield), notes: ['Throws smart cards'] },
-    { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), notes: ['Aims its keys at you,', 'but fires half as often'] },
-    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), notes: ['Comes after a third are gone.', 'Shoot it down to end the wave'] },
+    { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), notes: ['Aims its keys at you'] },
+    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), notes: ['Comes after a third are gone'] },
   ],
   avoid: [['card', 'Smart card'], ['key', 'Key'], ['chip', 'Chip']],
   boom: ['Every chip explodes', 'It flashes first. The level sets the blast size'],

@@ -60,10 +60,12 @@ const PICKUPS = {
   tps40: { label: '40K TPS', color: '#c25400', time: 5, every: 0.025 },
   fips: { label: 'FIPS', color: '#10202c', time: 5 },
   sdk: { label: 'SDK', color: '#8a7400', time: 10 },
+  compact: { label: 'Compact', color: '#56656f', time: 10 },
   flare: { label: 'Simulator', color: '#6b3fc9', time: 0 },
   pqc: { label: 'PQC shield', color: '#a33b76', time: 0 },
   spare: { label: 'Upgrade cHSMs', color: '#237a3b', time: 0, gives: 3 },
 };
+const WIDE = 124; // the u.trust, in game units. Compact halves it.
 const TIMED = Object.keys(PICKUPS).filter(k => PICKUPS[k].time);
 // The FIPS laser: its width, and how often it bites into a full rack.
 const LASER = { w: 16, bite: 0.05 };
@@ -202,7 +204,7 @@ function resetWorld() {
   Object.assign(state, {
     enemies: [], shots: [], cards: [], booms: [], flares: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0, marvellAt: 0, marvellHp: 0, shards: [], rubble: 0,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
-    player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, beat: 0, bite: 0, ...Object.fromEntries(TIMED.map(k => [k, 0])) },
+    player: { x: W / 2, y: H - 42, w: WIDE, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, beat: 0, bite: 0, ...Object.fromEntries(TIMED.map(k => [k, 0])) },
     field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
   });
 }
@@ -421,6 +423,7 @@ function movePlayer(p, dt) {
   p.x = clamp(p.x, p.w / 2 + 4 - EDGE, W - p.w / 2 - 4);
   p.safe -= dt; p.cool -= dt;
   for (const k of TIMED) p[k] -= dt;
+  p.w += clamp(WIDE / (p.compact > 0 ? 2 : 1) - p.w, -400 * dt, 400 * dt); // shrinks and grows back quickly, and so does what can be hit
   if (p.fips > 0) return; // the laser takes the place of the diamonds
   // 40K TPS fires by itself, without a pause.
   if ((input.fire || p.tps40 > 0 || scoresOpen()) && p.cool <= 0) {
@@ -792,6 +795,7 @@ function movePickups(p, dt) {
       p.chsms += gain;
       if (gain) text += ` +${gain}`;
     } else p[k.kind] = def.time;
+    state.floats = state.floats.filter(f => !f.pill); // one name at a time: a new catch takes the place of the last
     state.floats.push({ x: p.x, y: p.y - 52, text, pill: def.color, life: 0.5 });
     sfx('pickup');
   }
@@ -862,9 +866,43 @@ function diamond(c, x, y, rx, ry, fill) {
 }
 
 // The player: black 1U chassis, perforated grille, USB ports, blue display, round keypad.
-function drawUtrust(c, x, y, p) {
+// The half-width model that Compact brings: name on top, cHSMs below it.
+function drawCompact(c, x, y, p) {
   c.save();
-  c.translate(x - 62, y - 15);
+  c.translate(x, y - 15);
+  c.scale(p.w / (WIDE / 2), 1);
+  box(c, -31, 0, 62, 30, 3, '#14181c');
+  box(c, -31, 0, 62, 3, 2, '#59646d');
+  box(c, -29, 5, 3, 20, 1.5, '#8c98a1');
+  box(c, 26, 5, 3, 20, 1.5, '#8c98a1');
+  c.fillStyle = '#fff';
+  c.font = '800 13px Saira, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('u.trust', 0, 10.5);
+  box(c, -12, 17, 24, 10, 1.5, '#2f5cf0');
+  drawCount(c, -6, 22, p);
+  box(c, -7, -4, 14, 5, 1, '#14181c');
+  diamond(c, 0, -6, 4, 5.5, BLUE);
+  c.restore();
+}
+// The three little diamonds on the display, from the given spot to the right.
+function drawCount(c, left, y, p) {
+  diamonds(p.chsms).forEach((fill, i) => {
+    const x = left + i * 6;
+    diamond(c, x, y, 2.4, 3.6, '#1d3fae');
+    c.save();
+    c.beginPath(); c.rect(x - 2.4, y - 4, 4.8 * (p.chsms === 1 && i === 0 ? 1 : fill), 8); c.clip();
+    diamond(c, x, y, 2.4, 3.6, p.chsms === 1 ? '#ff5a4d' : '#fff');
+    c.restore();
+  });
+}
+function drawUtrust(c, x, y, p) {
+  if (p.w < WIDE * 0.75) { drawCompact(c, x, y, p); return; }
+  c.save();
+  c.translate(x, y - 15);
+  c.scale(p.w / WIDE, 1);
+  c.translate(-WIDE / 2, 0);
   box(c, 0, 0, 124, 30, 3, '#14181c');
   box(c, 0, 0, 124, 3, 2, '#59646d');
   box(c, 2, 5, 3, 20, 1.5, '#8c98a1');
@@ -879,14 +917,7 @@ function drawUtrust(c, x, y, p) {
   c.fillText('u.trust', 44.5, 15);
   box(c, 71, 7, 5, 7, 1, '#8c98a1'); box(c, 71, 16, 5, 7, 1, '#8c98a1');
   box(c, 79, 6, 22, 14, 1.5, '#2f5cf0');
-  diamonds(p.chsms).forEach((fill, i) => {
-    const x = 84 + i * 6;
-    diamond(c, x, 13, 2.4, 3.6, '#1d3fae');
-    c.save();
-    c.beginPath(); c.rect(x - 2.4, 9, p.chsms === 1 && i === 0 ? 4.8 : 4.8 * fill, 8); c.clip();
-    diamond(c, x, 13, 2.4, 3.6, p.chsms === 1 ? '#ff5a4d' : '#fff');
-    c.restore();
-  });
+  drawCount(c, 84, 13, p);
   disc(c, 110, 14, 7, '#c3ccd2'); disc(c, 110, 14, 2.4, '#14181c');
   for (let i = 0; i < 4; i++) disc(c, 110 + Math.cos(i * TAU / 4) * 4.6, 14 + Math.sin(i * TAU / 4) * 4.6, 1.1, '#14181c');
   // Emitter on the lid, where the diamonds leave.
@@ -1128,6 +1159,11 @@ function drawPickup(c, k) {
   if (k.kind === 'tps') for (const d of [-5, 0, 5]) diamond(c, k.x, k.y + d, 5, 3, '#fff');
   if (k.kind === 'tps40') { box(c, k.x - 2.5, k.y - 11, 5, 22, 2.5, '#fff'); for (const d of [-7, 7]) box(c, k.x + d - 1.2, k.y - 5, 2.4, 10, 1.2, '#fff'); }
   if (k.kind === 'fips') { box(c, k.x - 3.5, k.y - 11, 7, 17, 1, '#2ea8ff'); box(c, k.x - 1.2, k.y - 11, 2.4, 17, 1, '#fff'); box(c, k.x - 6, k.y + 6, 12, 3.5, 1, '#fff'); }
+  if (k.kind === 'compact') for (const d of [-1, 1]) { // two arrows push in on a bar
+    c.fillStyle = '#fff';
+    c.beginPath(); c.moveTo(k.x + d * 3.5, k.y); c.lineTo(k.x + d * 10, k.y - 5.5); c.lineTo(k.x + d * 10, k.y + 5.5); c.fill();
+    box(c, k.x - 1.2, k.y - 8, 2.4, 16, 1.2, '#fff');
+  }
   if (k.kind === 'sdk') {
     c.strokeStyle = '#fff'; c.lineWidth = 2.6; c.lineCap = c.lineJoin = 'round';
     c.beginPath();
@@ -1442,6 +1478,7 @@ const GUIDE = {
     ['tps40', `Fires nonstop for ${PICKUPS.tps40.time} seconds`],
     ['fips', `Laser destroys all it hits for ${PICKUPS.fips.time} seconds`],
     ['sdk', `Bonuses fly to you for ${PICKUPS.sdk.time} seconds`],
+    ['compact', `Half as wide for ${PICKUPS.compact.time} seconds, harder to hit`],
     ['flare', 'Flares draw in all keys and destroy them'],
     ['pqc', 'Absorbs one hit'],
     ['spare', `Gives back up to ${PICKUPS.spare.gives} lost cHSMs`],
@@ -1454,8 +1491,8 @@ const GUIDE = {
 // The tour has two pages: the enemies, then moving, bonuses and powers. Phones stack the parts of a page,
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 const GUIDE_TALL = { h: 720, title: 30, shoot: [82, 134, 92], avoid: [396, 442], boom: 556, cost: 634, foot: 694 };
-const GUIDE_TALL_2 = { h: 762, title: 30, move: [76, 114, 46], catch: [210, 247, 43], use: [596, 634, 46], foot: 742 };
-const GUIDE_WIDE = { h: 600, title: 44, shoot: [112, 184, 118], avoid: [112, 172], boom: 330, cost: 440, move: [112, 166, 66], use: [320, 374, 66], catch: [112, 156, 49], foot: 556 };
+const GUIDE_TALL_2 = { h: 780, title: 30, move: [76, 114, 46], catch: [208, 244, 41], use: [614, 652, 46], foot: 760 };
+const GUIDE_WIDE = { h: 600, title: 44, shoot: [112, 184, 118], avoid: [112, 172], boom: 330, cost: 440, move: [112, 166, 66], use: [320, 374, 66], catch: [112, 154, 44.5], foot: 556 };
 
 function drawMoveIcon(c) {
   c.scale(0.44, 0.44);
@@ -1660,7 +1697,7 @@ function drawWorld(c) {
   for (const k of state.cards) drawCard(c, k);
   for (const k of state.pickups) drawPickup(c, k);
 
-  box(c, p.x - 58, p.y + 17, 116, 5, 2.5, 'rgb(16 32 44 / .22)');
+  box(c, p.x - p.w / 2 + 4, p.y + 17, p.w - 8, 5, 2.5, 'rgb(16 32 44 / .22)');
   c.globalAlpha = p.safe > 0 && state.mode === 'play' ? (calm ? 0.6 : 0.55 + 0.45 * Math.sin(state.time * 24)) : 1;
   drawUtrust(c, p.x, p.y, p);
   c.globalAlpha = 1;
@@ -1669,7 +1706,7 @@ function drawWorld(c) {
     diamond(c, p.x + Math.cos(a) * 76, p.y + Math.sin(a) * 28, 4.5, 4.5, PICKUPS.pqc.color);
   }
   if (state.field) drawField(c, p);
-  TIMED.filter(k => p[k] > 0).forEach((k, i) => box(c, p.x - 60, p.y + 19 + i * 5, 120 * p[k] / PICKUPS[k].time, 3.5, 1.7, PICKUPS[k].color));
+  TIMED.filter(k => p[k] > 0).forEach((k, i) => box(c, p.x - p.w / 2 + 2, p.y + 18.5 + i * 4, (p.w - 4) * p[k] / PICKUPS[k].time, 3, 1.5, PICKUPS[k].color));
   for (const s of state.sparks) {
     c.globalAlpha = Math.min(1, s.life * 3);
     diamond(c, s.x, s.y, s.size, s.size, s.color);

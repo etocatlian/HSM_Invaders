@@ -963,6 +963,27 @@ function drawFace(c, e, x, y, w, h, { face } = MAKERS[e.maker]) {
   const blink = !calm && !e.awake && e.t % 4 < 0.14; // awake: eyes always open, for a picture people study
   const look = e.look ?? Math.round(clamp((state.player.x - e.x) / 150, -1, 1)); // the player is down left, below or down right
   const mid = x + w / 2;
+  if (e.scared) {
+    // Brows up in the middle, wide eyes with small pupils and a wavering mouth.
+    const shake = calm ? 0 : Math.sin(e.t * 26) * 0.35;
+    for (const lean of [1, -1]) {
+      const ex = mid - lean * 4.7 + look * 0.8, by = y + 2.3;
+      c.fillStyle = '#1c1f26';
+      c.beginPath();
+      c.moveTo(ex - 3.4, by + lean * 1.3 - 0.8); c.lineTo(ex + 3.4, by - lean * 1.3 - 0.8);
+      c.lineTo(ex + 3.4, by - lean * 1.3 + 0.8); c.lineTo(ex - 3.4, by + lean * 1.3 + 0.8);
+      c.fill();
+      box(c, ex - 3.7, y + 4.1, 7.4, 7.2, 2.4, '#1c1f26');
+      box(c, ex - 2.8, y + 5, 5.6, 5.4, 1.8, '#fff');
+      box(c, ex - 1.1 + look * 1.4 + shake, y + 6.6, 2.2, 2.6, 0.5, '#1c1f26');
+    }
+    c.strokeStyle = '#1c1f26';
+    c.lineWidth = 1.3;
+    c.beginPath();
+    for (let i = 0; i < 5; i++) c.lineTo(mid + look * 0.8 - 4 + i * 2, y + 13.5 + (i % 2 ? 0.8 : -0.8) + (i % 2 ? shake : -shake));
+    c.stroke();
+    return;
+  }
   c.fillStyle = '#1c1f26';
   for (const lean of [1, -1]) {
     const ex = mid - lean * 5 + look * 2.4;
@@ -1837,7 +1858,7 @@ function drawChase() {
   };
   who.forEach((maker, i) => runner(foe(i), i * 1.3, brave, () => {
     const e = { x: 0, y: 3, maker, t: t + i, flash: 0, look: way }; // hunting: eyes on the u.trust ahead
-    if (brave) e.look = -way;                                       // fleeing: eyes back over the shoulder
+    if (brave) Object.assign(e, { look: -way, scared: true });      // fleeing: frightened, eyes back over the shoulder
     if (maker === 'marvell') { c.scale(0.88, 0.88); drawMarvell(c, e); } else drawEnemy(c, e);
   }));
   runner(friend, 0.6, !brave, () => {

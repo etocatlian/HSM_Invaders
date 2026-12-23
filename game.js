@@ -42,7 +42,7 @@ const MARVELL = { crossing: 7, again: [2, 4], hits: 3, face: '#e8855c', points: 
 // Its chips blow up at a random height in the lower half of the field. They flash for the last moments before.
 // reach: how far the blast goes from the chip's center, in chip sizes, by level.
 const BOOM = {
-  chip: 22, warn: 0.6, grow: 0.12, hurts: 0.25, lasts: 0.5,
+  chip: 22, warn: 0.6, grow: 0.12, hurts: 0.25, lasts: 0.75,
   shades: ['#f0883f', '#f6b283', '#fbd9c0'], // the same orange for each level on How to play
   reach: { phone: { easy: 1, medium: 2, hard: 3 }, wide: { easy: 2, medium: 3, hard: 4 } },
 };
@@ -133,7 +133,7 @@ function addHighScore(run, list) {
 let openedAt = 0;
 function openScores(mode, title, text) {
   state.mode = mode;
-  document.body.classList.add('reading');
+  document.body.classList.add('full');
   document.body.classList.remove('ready');
   showPanel(title, text, 'Play', false);
   startDemo();
@@ -151,9 +151,8 @@ function startDemo() {
 }
 function closeScores(calmFor) {
   if (state.mode === 'over' && performance.now() - openedAt < calmFor) return;
-  document.body.classList.remove('reading', 'ready');
+  document.body.classList.remove('ready');
   document.activeElement?.blur();
-  fit(true);
   showTitle();
 }
 function showScores(list, mine) {
@@ -266,10 +265,11 @@ function say(text) { state.banner = text; state.bannerTime = 1.8; }
 function startGame() {
   if (held) addHighScore(held.state, loadScores()); // the waiting run ends here
   held = null;
+  document.body.classList.remove('full');
+  state.mode = 'play';
   fit(true);
   resetWorld();
   state.score = 0;
-  state.mode = 'play';
   startWave(1);
   hidePanel();
   sfx('start');
@@ -282,7 +282,6 @@ function goHome() {
   if (state.mode === 'play' || state.mode === 'paused') {
     saveBest();
     held = { state: { ...state }, layout, W, H };
-    fit(true);
     showTitle();
   }
 }
@@ -292,14 +291,17 @@ function resumeHeld() {
   setLevel(held.state.level);
   Object.assign(state, held.state, { name, mode: 'play' });
   held = null;
+  document.body.classList.remove('full');
   placeControls();
   fit(false);
   hidePanel();
 }
 
 function showTitle() {
-  if (state.mode !== 'title') Object.assign(chase, { pass: calm ? CHASES.length - 1 : 0, t: 0 });
+  if (state.mode !== 'title') Object.assign(chase, { pass: 0, clock: 0 });
   state.mode = 'title';
+  document.body.classList.add('full'); // every page but the game itself takes the whole window
+  fit(true);
   resetWorld();
   state.wave = 1;
   showPanel('HSM Invaders', 'The nShields and Lunas are leaving their racks. Slide your u.trust into place and answer with blue diamonds.', held ? 'Resume' : 'Play', false);
@@ -751,17 +753,26 @@ function moveCards(p, dt) {
   for (const c of state.cards) {
     c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt;
     if (state.field && inField(c)) { c.gone = true; buzz(c.x, c.y); }
-    else if (!c.lured && hits(c, p)) { c.gone = true; hurt(); }
+    else if (!c.lured && hits(c, p)) {
+      c.gone = true;
+      if (c.boom) blowUp(c, true);
+      hurt();
+    }
     else if (c.boom && c.y >= c.boom) {
       c.gone = true;
-      state.booms.push({ x: c.x, y: c.y, r: boomReach(), t: 0, spent: false });
-      burst(c.x, c.y, 14, MARVELL.spark);
-      sfx('boom');
+      blowUp(c);
     }
   }
   state.cards = state.cards.filter(c => !c.gone && c.y < H + 30);
 }
 
+// Every chip ends in a blast. spent: this one can't hurt, for a chip that hit the u.trust itself or a wave that is over.
+function blowUp(chip, spent = false) {
+  state.booms.push({ x: chip.x, y: chip.y, r: boomReach(), t: 0, spent });
+  for (const color of ['#ff7a1a', '#ffc928', '#14583a']) burst(chip.x, chip.y, 9, color);
+  state.shake = Math.max(state.shake, 0.4);
+  sfx('boom');
+}
 // The blast hurts once, while it opens up, and only where it can be seen.
 const boomSize = b => b.r * Math.min(1, b.t / BOOM.grow);
 function moveBooms(p, dt) {
@@ -773,10 +784,11 @@ function moveBooms(p, dt) {
   }
   state.booms = state.booms.filter(b => b.t < BOOM.lasts);
 }
-// Nothing in the air can hurt any more. Blasts already open only finish fading.
+// Nothing in the air can hurt any more. Open blasts finish fading, and chips still falling go off harmlessly.
 function clearAir() {
-  state.cards = [];
   for (const b of state.booms) b.spent = true;
+  for (const c of state.cards) if (c.boom) blowUp(c, true);
+  state.cards = [];
 }
 
 function movePickups(p, dt) {
@@ -953,6 +965,27 @@ function drawFace(c, e, x, y, w, h, { face } = MAKERS[e.maker]) {
   const blink = !calm && !e.awake && e.t % 4 < 0.14; // awake: eyes always open, for a picture people study
   const look = e.look ?? Math.round(clamp((state.player.x - e.x) / 150, -1, 1)); // the player is down left, below or down right
   const mid = x + w / 2;
+  if (e.scared) {
+    // Brows up in the middle, wide eyes with small pupils and a wavering mouth.
+    const shake = calm ? 0 : Math.sin(e.t * 26) * 0.35;
+    for (const lean of [1, -1]) {
+      const ex = mid - lean * 4.7 + look * 0.8, by = y + 2.3;
+      c.fillStyle = '#1c1f26';
+      c.beginPath();
+      c.moveTo(ex - 3.4, by + lean * 1.3 - 0.8); c.lineTo(ex + 3.4, by - lean * 1.3 - 0.8);
+      c.lineTo(ex + 3.4, by - lean * 1.3 + 0.8); c.lineTo(ex - 3.4, by + lean * 1.3 + 0.8);
+      c.fill();
+      box(c, ex - 3.7, y + 4.1, 7.4, 7.2, 2.4, '#1c1f26');
+      box(c, ex - 2.8, y + 5, 5.6, 5.4, 1.8, '#fff');
+      box(c, ex - 1.1 + look * 1.4 + shake, y + 6.6, 2.2, 2.6, 0.5, '#1c1f26');
+    }
+    c.strokeStyle = '#1c1f26';
+    c.lineWidth = 1.3;
+    c.beginPath();
+    for (let i = 0; i < 5; i++) c.lineTo(mid + look * 0.8 - 4 + i * 2, y + 13.5 + (i % 2 ? 0.8 : -0.8) + (i % 2 ? shake : -shake));
+    c.stroke();
+    return;
+  }
   c.fillStyle = '#1c1f26';
   for (const lean of [1, -1]) {
     const ex = mid - lean * 5 + look * 2.4;
@@ -1039,13 +1072,25 @@ function drawMarvell(c, m) {
   c.restore();
 }
 
+// A flash, then a jagged fireball that burns out inside the ring that marks how far the blast reaches.
 function drawBoom(c, b) {
-  const size = boomSize(b), left = 1 - b.t / BOOM.lasts;
-  c.globalAlpha = 0.55 * left;
+  const size = boomSize(b), k = b.t / BOOM.lasts, left = 1 - k;
+  const star = (r, inner, turn, color) => {
+    c.fillStyle = color;
+    c.beginPath();
+    for (let i = 0; i < 20; i++) {
+      const a = turn + i * Math.PI / 10, d = r * (i % 2 ? inner : 1 - 0.12 * (i % 3));
+      c.lineTo(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d);
+    }
+    c.fill();
+  };
+  c.globalAlpha = 0.3 * left;
   disc(c, b.x, b.y, size, '#ff8a3c');
-  c.globalAlpha = 0.8 * left;
-  disc(c, b.x, b.y, size * 0.55 * left, '#fff3d6');
-  c.globalAlpha = left;
+  c.globalAlpha = Math.min(1, left * 2.2);
+  star(size * (1 - 0.15 * k), 0.66, 0.2, '#e8400c');
+  star(size * 0.8 * (1 - 0.45 * k), 0.62, 0.5, '#ff9a1f');
+  star(size * 0.56 * (1 - 0.8 * k), 0.6, 0.1, '#ffe14d');
+  if (b.t < 0.1) disc(c, b.x, b.y, size, '#fffbe6');
   c.strokeStyle = '#c23c00';
   c.lineWidth = 3;
   c.beginPath(); c.arc(b.x, b.y, size, 0, TAU); c.stroke();
@@ -1561,7 +1606,7 @@ function drawGuide(c, t, page) {
     from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c, t); });
     fade(start + 0.25, () => { write(name, x + 66, y - 10, 18); write(what, x + 66, y + 11, 15, 500, '#3b5261'); });
   };
-  const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.35, x, at(part[1] + i * part[2]), ...item));
+  const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.25, x, at(part[1] + i * part[2]), ...item));
   if (page === 1) {
     heading(0.1, 'Move', left + 158, g.move[0]);
     GUIDE.move.forEach(([icon, name, notes], i) => { // laid out like the HSMs below
@@ -1571,8 +1616,8 @@ function drawGuide(c, t, page) {
     });
     heading(1, 'Shoot', right + 158, g.shoot[0]);
     GUIDE.shoot.forEach((who, i) => {
-      const start = 1.2 + i * 0.9, y = at(g.shoot[1] + i * g.shoot[2]), tx = right + 158;
-      from(start, 0.9, k => {
+      const start = 1.2 + i * 0.95, y = at(g.shoot[1] + i * g.shoot[2]), tx = right + 158;
+      from(start, 0.6, k => {
         const x = right + 72 + (1 - k) * (W / z - right + 60);
         if (k < 0.98) for (let n = 1; n < 6; n++) {
           c.globalAlpha = 0.35 - n * 0.055;
@@ -1583,10 +1628,10 @@ function drawGuide(c, t, page) {
         if (who.maker === 'marvell') drawMarvell(c, { x: 0, y: 0, hp: MARVELL.hits, t: t + i, awake: true });
         else drawEnemy(c, { x: 0, y: 0, maker: who.maker, hp: MAKERS[who.maker].hits, t: t + i, flash: 0, scale: 1.2, awake: true });
       });
-      fade(start + 0.8, () => write(who.name, tx, y - 18, 22));
-      fade(start + 1, () => write(who.facts, tx, y + 2, 16, 600));
-      fade(start + 1.15, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
-      from(start + 1.15, 0.45, k => { // what it throws
+      fade(start + 0.4, () => write(who.name, tx, y - 18, 22));
+      fade(start + 0.55, () => write(who.facts, tx, y + 2, 16, 600));
+      fade(start + 0.7, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
+      from(start + 0.7, 0.4, k => { // what it throws
         c.globalAlpha = k;
         c.translate(right + (tall ? 353 : 348), y - (1 - k) * 60);
         c.scale(1.45, 1.45);
@@ -1598,11 +1643,11 @@ function drawGuide(c, t, page) {
     // They start where the HSMs do, right below the Marvell, which drops the chips.
     const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = at(last) + 42 + big;
     const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
-    fade(4, () => { // the tops of the letters are level with the top of the circles
+    fade(4.05, () => { // the tops of the letters are level with the top of the circles
       c.font = '800 18px Saira, sans-serif'; c.textBaseline = 'middle';
       write('Chip blast radius', lx, y - big + c.measureText('C').actualBoundingBoxAscent, 18, 800, '#c23c00');
     });
-    for (let i = levels.length - 1; i >= 0; i--) fade(4.4 + i * 0.3, () => {
+    for (let i = levels.length - 1; i >= 0; i--) fade(4.25 + (levels.length - 1 - i) * 0.25, () => {
       const r = actual * boomReach(levels[i]) / z, turn = [0.8, 0.27, -0.34][i]; // where on its circle each line starts
       const px = x + r * Math.cos(turn), py = y + r * Math.sin(turn), ly = y + big * (0.71 - i * 0.52);
       disc(c, x, y, r, BOOM.shades[i]);
@@ -1612,7 +1657,7 @@ function drawGuide(c, t, page) {
       disc(c, px, py, 3, '#c23c00');
       write(`${levels[i][0].toUpperCase() + levels[i].slice(1)} - 1 hit = ${plural(LEVELS[levels[i]].cost, 'cHSM')}`, lx, ly, 16, 600);
     });
-    fade(4.4, () => {
+    fade(4.95, () => {
       c.translate(x, y);
       c.scale(actual / z, actual / z);
       for (const p of [-5, 0, 5]) { // a white edge, or its gold pins get lost on the orange
@@ -1622,10 +1667,12 @@ function drawGuide(c, t, page) {
       drawCard(c, { kind: 'chip', x: 0, y: 0 });
     });
   } else {
-    heading(0.1, 'Catch', right + 66, g.catch[0]);
-    rows(0.3, g.catch, right, GUIDE.catch.map(([kind, what]) => [() => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what]));
-    heading(2.2, 'Use', left + 66, g.use[0]);
-    rows(2.4, g.use, left, GUIDE.use);
+    // One part after the other: Catch is the upper one on tall screens, Use the left one on wide screens.
+    const lots = GUIDE.catch.length * 0.25, [first, second] = tall ? [0.1, lots + 0.5] : [1.2, 0.1];
+    heading(first, 'Catch', right + 66, g.catch[0]);
+    rows(first + 0.2, g.catch, right, GUIDE.catch.map(([kind, what]) => [() => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what]));
+    heading(second, 'Use', left + 66, g.use[0]);
+    rows(second + 0.2, g.use, left, GUIDE.use);
   }
 
   for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, foot / z, 6, 6, n === page ? BLUE : '#a9c3d4'); // which page this is
@@ -1634,7 +1681,7 @@ function drawGuide(c, t, page) {
 function openGuide() {
   state.mode = 'guide';
   $('panel').hidden = true;
-  document.body.classList.add('reading');
+  document.body.classList.add('full');
   fit(true);
   turnGuide(1);
 }
@@ -1650,9 +1697,7 @@ function turnGuide(page) {
 // A press on the first page opens the second, and a press on the second goes back to the home page.
 function pressGuide() { if (state.page === 1) turnGuide(2); else closeGuide(); }
 function closeGuide() {
-  document.body.classList.remove('reading');
   $('live').textContent = '';
-  fit(true);
   showTitle();
 }
 
@@ -1765,17 +1810,17 @@ function drawWorld(c) {
 
 // The chase on the home page, in the spirit of the breaks in old maze games.
 // Each pass runs the opposite way to the one before. In the last one the u.trust turns the tables.
-const CHASES = [['nshield'], ['luna'], ['marvell'], ['nshield', 'luna', 'marvell'], ['nshield', 'luna', 'marvell']];
+const CHASES = [['nshield'], ['luna'], ['marvell'], ['nshield', 'luna', 'marvell']];
 const CHASE = { tall: 76, floor: 70, friend: 0.56, step: 120, gap: 170 }; // tall: the strip's height, which sets the size of everything in it
 const SCARED = { talk: 'curious', end: 'curious', grin: 'open' }, PROUD = { talk: 'star', end: 'star', grin: 'open' };
-const chase = { pass: calm ? CHASES.length - 1 : 0, t: 0 };
+const chase = { pass: 0, clock: 0 }; // clock: seconds into this run
 
 const chaseWidth = () => $('chase').clientWidth / $('chase').clientHeight * CHASE.tall;
+// Every run lasts as long as its section of the music, on any screen. Then the strip stays empty for a moment.
+const runTime = () => GALLOP_SECTIONS[chase.pass % CHASES.length].length;
 function moveChase(dt) {
-  const enemies = CHASES[chase.pass % CHASES.length].length;
-  const distance = chaseWidth() + CHASE.gap + enemies * CHASE.step + 90;
-  chase.t += dt * Math.max(160, chaseWidth() / 4.6) / distance;
-  if (chase.t >= 1.06) { chase.t = 0; chase.pass++; }
+  chase.clock += dt;
+  if (chase.clock >= runTime() + GALLOP.pause) { chase.clock = 0; chase.pass++; }
 }
 function drawChase() {
   const page = $('chase'), c = page.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1786,13 +1831,15 @@ function drawChase() {
   c.clearRect(0, 0, w, h);
   c.scale(h / CHASE.tall, h / CHASE.tall);
 
-  const width = chaseWidth(), turn = chase.pass % CHASES.length, who = CHASES[turn], brave = turn === CHASES.length - 1;
-  const way = chase.pass % 2 ? -1 : 1, t = state.time, move = calm ? 0 : 1;
+  const pass = calm ? CHASES.length - 1 : chase.pass, run = chase.clock / runTime(); // reduced motion: a still picture
+  if (run > 1 && !calm) return;
+  const width = chaseWidth(), turn = pass % CHASES.length, who = CHASES[turn], brave = turn === CHASES.length - 1;
+  const way = pass % 2 ? -1 : 1, t = state.time, move = calm ? 0 : 1;
   const train = CHASE.gap + (who.length - 1) * CHASE.step;
-  const lead = calm ? (width + train) / 2 : -75 + chase.t * (width + train + 150);
+  const lead = calm ? (width + train) / 2 : -75 + run * (width + train + 150);
   // Along the run, measured from the edge they come in by. The one behind keeps nearly catching up.
   const at = d => (way > 0 ? d : width - d);
-  const lunge = move * Math.sin(chase.t * 15) * 13;
+  const lunge = move * Math.sin(run * 15) * 13;
   const friend = brave ? lead - train + lunge : lead;
   const foe = i => (brave ? lead - i * CHASE.step : lead - CHASE.gap - i * CHASE.step + lunge);
 
@@ -1813,7 +1860,7 @@ function drawChase() {
   };
   who.forEach((maker, i) => runner(foe(i), i * 1.3, brave, () => {
     const e = { x: 0, y: 3, maker, t: t + i, flash: 0, look: way }; // hunting: eyes on the u.trust ahead
-    if (brave) e.look = -way;                                       // fleeing: eyes back over the shoulder
+    if (brave) Object.assign(e, { look: -way, scared: true });      // fleeing: frightened, eyes back over the shoulder
     if (maker === 'marvell') { c.scale(0.88, 0.88); drawMarvell(c, e); } else drawEnemy(c, e);
   }));
   runner(friend, 0.6, !brave, () => {
@@ -1832,7 +1879,7 @@ function setText(id, value) {
   $(id).textContent = value;
 }
 function hud() {
-  const run = held ? held.state : state; // the home page shows the waiting run's numbers
+  const run = held ? held.state : state;
   fieldHud(run);
   setText('score', run.score.toLocaleString());
   setText('best', Math.max(run.best, run.score).toLocaleString());
@@ -1929,7 +1976,7 @@ function checkTurn() {
 
 function fit(reshape) {
   const box = canvas.parentElement.getBoundingClientRect();
-  const strip = () => (layout === LAYOUTS.phone || state.mode === 'guide' || scoresOpen() ? 0 : STRIP);
+  const strip = () => (layout === LAYOUTS.phone || !(state.mode === 'play' || state.mode === 'paused') ? 0 : STRIP);
   if (reshape) {
     layout = detectLayout(box.width / Math.max(1, box.height));
     [W, H] = layout.field((box.width - strip()) / Math.max(1, box.height));
@@ -2075,9 +2122,10 @@ function speak(cheer) {
   music?.duck(cheer.voice.duration);
 }
 
-// The home page, the game and the high scores each have their own version of the tune. A pause is silent.
+// How to play, the game and the high scores each have their own version of the chosen theme. A pause is silent.
+// On the home page the chase has its own music, whichever theme is chosen.
 let music = null;
-const TUNES = { title: 'home', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
+const TUNES = { title: 'chase', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
 // The full drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
 const musicFeel = () => (state.mode === 'play'
   ? { drums: !!state.boss || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
@@ -2085,9 +2133,9 @@ const musicFeel = () => (state.mode === 'play'
 function updateMusic() {
   const wanted = state.mode === 'play' ? playMusicIsOn() : song !== 'off';
   const tune = wanted && audio?.state === 'running' ? TUNES[state.mode] : undefined;
-  if (music?.name !== tune || (music && music.theme !== song)) {
+  if (music?.name !== tune || (tune && tune !== 'chase' && music.theme !== song)) {
     music?.stop();
-    music = tune ? playMusic(audio, output, song, tune, musicFeel) : null;
+    music = !tune ? null : tune === 'chase' ? playGallop(audio, output, () => chase) : playMusic(audio, output, song, tune, musicFeel);
   }
   music?.tick();
 }
@@ -2201,8 +2249,8 @@ addEventListener('blur', () => { if (state.mode === 'play') togglePause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) hush?.pause(); if (document.hidden && state.mode === 'play') togglePause(); });
 new ResizeObserver(() => {
   const title = state.mode === 'title';
-  fit(title || state.mode === 'guide' || scoresOpen());
   if (title) showTitle();
+  else fit(state.mode === 'guide' || scoresOpen());
   checkTurn();
 }).observe(canvas.parentElement);
 
@@ -2216,7 +2264,7 @@ function frame(now) {
   while (bank >= STEP) {
     bank -= STEP;
     if (state.mode === 'guide') { state.guide += STEP; state.time += STEP; }
-    if (state.mode === 'title' && !calm) { state.time += STEP; moveChase(STEP); }
+    if (state.mode === 'title') { moveChase(STEP); if (!calm) state.time += STEP; }
     if (state.mode === 'play' || (scoresOpen() && !calm)) update(STEP);
   }
   draw();
@@ -2225,7 +2273,7 @@ function frame(now) {
   updateMusic();
   requestAnimationFrame(frame);
 }
-addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); showTitle(); } });
+addEventListener('hashchange', () => { if (state.mode === 'title') showTitle(); });
 
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
@@ -2238,7 +2286,6 @@ setLevel(current ? load('hsm-invaders-level') : 'medium');
 const savedSong = load('hsm-invaders-music');
 setPlayMusic(current && load('hsm-invaders-play-music') === 'on');
 setSong(current && savedSong in SONGS ? savedSong : 'off');
-fit(true);
 showTitle();
 checkTurn();
 requestAnimationFrame(frame);

@@ -1557,13 +1557,13 @@ function drawGuide(c, t, page) {
   };
   const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.35, x, (part[1] + i * part[2]) * spread, ...item));
   if (page === 1) {
-    fade(0.1, () => write('Move', left + 158, g.move[0] * spread, 25));
+    fade(0.1, () => write('Move', left + 158, g.move[0] * spread, 25, 800, BLUE));
     GUIDE.move.forEach(([icon, name, notes], i) => { // laid out like the HSMs below
       const start = 0.3 + i * 0.35, y = (g.move[1] + i * g.move[2]) * spread, top = y - 1 - notes.length * 9;
       from(start, 0.4, k => { c.translate(left + 72, y); c.scale(k, k); icon(c, t); });
       fade(start + 0.25, () => { write(name, left + 158, top, 20); notes.forEach((note, n) => write(note, left + 158, top + 20 + n * 18, 15, 500, '#3b5261')); });
     });
-    fade(1, () => write('Shoot', right + 158, g.shoot[0] * spread, 25));
+    fade(1, () => write('Shoot', right + 158, g.shoot[0] * spread, 25, 800, BLUE));
     GUIDE.shoot.forEach((who, i) => {
       const start = 1.2 + i * 0.9, y = (g.shoot[1] + i * g.shoot[2]) * spread, tx = right + 158;
       from(start, 0.9, k => {

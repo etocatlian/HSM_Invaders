@@ -2094,7 +2094,7 @@ function showPanel(title, text, action, solid) {
   $('text').textContent = text;
   $('play').textContent = action;
   $('keys').textContent = state.mode === 'title'
-    ? 'Take the bad HSMs out of the data center and replace them with u.trust.'
+    ? 'Take the bad HSMs out of the Data Center'
     : touchFirst ? 'Drag to move and fire. Tap the buttons for the Distortion Field and Zeroize.'
       : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);

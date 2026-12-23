@@ -1489,11 +1489,10 @@ const GUIDE = {
 };
 // The tour has two pages: moving and the enemies, then bonuses and powers. Phones stack the parts of a page,
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
-// On the first page the blasts keep the size they have in the game, so h leaves them out, and foot
-// counts from their lower edge.
-const GUIDE_TALL = { h: 566, title: 28, move: [72, 114, 56], shoot: [258, 307, 78], foot: 564 };
+// On the first page the blasts keep the size they have in the game, so h leaves them out.
+const GUIDE_TALL = { h: 552, title: 30, move: [72, 114, 56], shoot: [258, 307, 78] };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
-const GUIDE_WIDE = { h: 600, title: 42, move: [98, 148, 80], shoot: [98, 148, 80], use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
+const GUIDE_WIDE = { h: 600, title: 46, move: [104, 154, 80], shoot: [104, 154, 80], use: [112, 166, 66], catch: [112, 154, 44.5], foot: 576 };
 
 function drawMoveIcon(c) {
   drawUtrust(c, 0, 0, { ...state.player, w: WIDE }); // as wide as the HSMs below it, also with Compact on in a waiting run
@@ -1525,12 +1524,15 @@ function drawGuide(c, t, page) {
   c.fillRect(0, 0, W, H);
   // Short screens shrink the whole page. Taller ones only spread its rows.
   const levels = Object.keys(LEVELS), blasts = page === 1 ? 2 * Math.max(...levels.map(boomReach)) : 0;
-  const rest = g === GUIDE_WIDE ? g.h - blasts : g.h, z = Math.min(1, (H - blasts) / rest);
-  const spread = H / z / (rest + blasts / z), mid = W / 2 / z;
+  // On a tall first page the blasts and the marks at the foot keep their distance to the last row, so only the rows above spread.
+  const z = Math.min(1, (H - (tall ? blasts : 0)) / g.h), mid = W / 2 / z;
+  const spread = tall && page === 1 ? 1 + (H / z - blasts / z - g.h) / (g.shoot[1] + 2 * g.shoot[2]) : H / z / g.h;
   c.save();
   c.scale(z, z);
   const apart = clamp(mid - 400, 0, 30); // wider screens keep the two columns further apart
-  const left = tall ? mid - 190 : mid - 395 - apart, right = tall ? left : mid + 5 + apart, half = 190;
+  // The bigger blasts of large screens push their labels to the right, so there the first page moves left to stay centered.
+  const nudge = page === 1 && layout !== LAYOUTS.phone ? (tall ? 9 : 4) : 0;
+  const left = mid - nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid - nudge + 5 + apart, half = 190;
 
   const write = (text, x, y, size, weight = 800, color = '#10202c', align = 'left') => {
     c.font = `${weight} ${size}px Saira, sans-serif`;
@@ -1620,7 +1622,7 @@ function drawGuide(c, t, page) {
     rows(2.4, g.use, left, GUIDE.use);
   }
 
-  for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, ((g === GUIDE_TALL ? g.foot + blasts / z : g.foot) - 8) * spread, 6, 6, n === page ? BLUE : '#a9c3d4'); // which page this is
+  for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, g === GUIDE_TALL ? H / z - 22 : (g.foot - 8) * spread, 6, 6, n === page ? BLUE : '#a9c3d4'); // which page this is
   c.restore();
 }
 function openGuide() {

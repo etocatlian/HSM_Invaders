@@ -202,7 +202,7 @@ function setLevel(name) {
 
 function resetWorld() {
   Object.assign(state, {
-    enemies: [], shots: [], cards: [], booms: [], flares: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0, marvellAt: 0, marvellHp: 0, shards: [], rubble: 0,
+    enemies: [], shots: [], cards: [], booms: [], flares: [], pickups: [], sparks: [], floats: [], boss: null, refit: null, wrecks: [], cheer: null, marvell: null, marvellIn: 0, marvellAt: 0, marvellHp: 0, shards: [], rubble: 0,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
     player: { x: W / 2, y: H - 42, w: WIDE, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, beat: 0, bite: 0, ...Object.fromEntries(TIMED.map(k => [k, 0])) },
     field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
@@ -222,7 +222,7 @@ function startWave(n) {
   state.wave = n;
   state.enemies = [];
   clearAir();
-  state.boss = null;
+  state.boss = state.refit = null;
   state.marvell = null;
   state.marvellHp = 0; // hits the wave's card still needs, none in a rack wave
   const p = state.player;
@@ -270,6 +270,7 @@ function startGame() {
   fit(true);
   resetWorld();
   state.score = 0;
+  state.racks = 0;
   startWave(1);
   hidePanel();
   sfx('start');
@@ -317,6 +318,8 @@ function update(dt) {
   updateField(dt);
   moveGroup(dt);
   if (state.boss) moveBoss(state.boss, dt);
+  if (state.refit) moveRefit(state.refit, dt);
+  moveWrecks(dt);
   if (state.mode === 'play') moveMarvell(dt);
   if (state.cheer) updateCheer(state.cheer, dt);
   moveShots(dt);
@@ -339,7 +342,7 @@ function update(dt) {
     if (state.enemies.length < 4) startWave(1 + Math.floor(Math.random() * 4)), state.banner = '';
     return;
   }
-  if (!state.enemies.length && !state.boss && !state.marvellHp && !state.rubble) {
+  if (!state.enemies.length && !state.boss && !refitting() && !state.marvellHp && !state.rubble) {
     if (!state.nextWave) {
       state.nextWave = greeting.hsm ? CHEER_TIME : 1.6;
       addScore(100 * state.wave);
@@ -735,7 +738,9 @@ function damage(e, n) {
 }
 
 function hitBoss(b, n, x, y) {
+  const units = unitsLeft(b);
   b.hp -= n; b.flash = 0.06;
+  for (let i = units - 1; i >= unitsLeft(b); i--) knockOut(b, i);
   burst(x, y, 4, '#fff');
   sfx('hit');
   if (b.hp > 0) return;
@@ -743,10 +748,73 @@ function hitBoss(b, n, x, y) {
   addScore(2500);
   state.floats.push({ x: b.x, y: b.y, text: '+2500', life: 1.6 });
   state.boss = null;
+  startRefit(b);
   clearAir();
   state.shake = 1;
   if (state.player.chsms < CHSMS) state.player.chsms++;
   sfx('zeroize');
+}
+
+// A beaten rack is refitted before it leaves. Its slots are empty by then, and five u.trust HSMs take off from the player,
+// one after the other, and slam into the empty slots from the bottom up. All times are in seconds.
+const REFIT = { first: 0.7, every: 0.5, flight: 0.65, cheer: 0.2, stay: 1.5, leave: 0.6 };
+const SLOTS = 5, slotY = i => -58 + i * 29;
+const SCALE = [0, 4, 7, 12, 16]; // each one lands on a higher note
+const landing = i => REFIT.first + i * REFIT.every + REFIT.flight;
+const refitDone = landing(SLOTS - 1) + REFIT.cheer, refitLeaves = refitDone + REFIT.stay;
+const refitting = () => state.refit && state.refit.t < refitLeaves; // the wave goes on until the rack rolls away
+function startRefit(b) {
+  state.refit = {
+    x: b.x, y: b.y, t: 0, sent: 0, seated: 0, jolt: 0, from: [],
+  };
+}
+// Units left in a rack. They are shot out of it one at a time, from the bottom up.
+const unitsLeft = b => Math.ceil(Math.max(0, b.hp) / b.max * SLOTS);
+function knockOut(b, i) {
+  const side = i % 2 ? 1 : -1, maker = rackMaker(i), y = b.y + slotY(i);
+  state.wrecks.push({ x: b.x, y, maker, off: true, t: 0, flash: 0, scale: 0.94, vx: side * rand(90, 170), vy: rand(-190, -90), a: 0, va: side * rand(1.5, 3.5), life: 1.4 });
+  burst(b.x, y, 14, MAKERS[maker].spark);
+  sfx('break');
+}
+function moveWrecks(dt) {
+  for (const w of state.wrecks) { w.x += w.vx * dt; w.y += w.vy * dt; w.vy += 620 * dt; w.a += w.va * dt; w.life -= dt; }
+  state.wrecks = state.wrecks.filter(w => w.life > 0);
+}
+function drawWreck(c, w) {
+  c.save();
+  c.globalAlpha = Math.min(1, w.life * 1.6);
+  c.translate(w.x, w.y); c.rotate(calm ? 0 : w.a);
+  drawEnemy(c, { ...w, x: 0, y: 0 });
+  c.restore();
+}
+function moveRefit(f, dt) {
+  f.t += dt;
+  f.jolt = Math.max(0, f.jolt - dt * 7);
+  f.x += (W / 2 - f.x) * Math.min(1, dt * 4);
+  if (f.t < refitLeaves) f.y += (122 - f.y) * Math.min(1, dt * 4); else f.y -= dt * 340 / REFIT.leave;
+  if (f.sent < SLOTS && f.t >= landing(f.sent) - REFIT.flight) {
+    f.from.push({ x: state.player.x, y: state.player.y - 14 });
+    f.sent++;
+    sfx('launch', 1 + f.sent * 0.1);
+  }
+  if (f.seated < SLOTS && f.t >= landing(f.seated)) {
+    const y = f.y + slotY(SLOTS - 1 - f.seated);
+    for (const side of [-1, 1]) for (let i = 0; i < 9; i++) {
+      state.sparks.push({ x: f.x + side * 50, y, vx: side * rand(60, 330), vy: rand(-110, 60), life: rand(0.25, 0.6), size: rand(3, 7), color: i % 3 ? '#2ea8ff' : BLUE });
+    }
+    f.jolt = 1;
+    sfx('seat');
+    sfx('ping', 2 ** (SCALE[f.seated] / 12));
+    if (++f.seated === SLOTS) f.last = true;
+  }
+  if (f.last && f.t >= refitDone) {
+    f.last = false;
+    state.racks++;
+    say(`${plural(state.racks, 'rack')} replaced`);
+    for (const n of [12, 16, 19]) sfx('ping', 2 ** (n / 12));
+    for (let i = 0; i < 40; i++) state.sparks.push({ x: f.x + rand(-60, 60), y: f.y + rand(-80, 80), vx: rand(-260, 260), vy: rand(-280, 40), life: rand(0.5, 1), size: rand(4, 9), color: ['#2ea8ff', BLUE, '#ffc928'][i % 3] });
+  }
+  if (f.t > refitLeaves + REFIT.leave) state.refit = null;
 }
 
 function moveCards(p, dt) {
@@ -1035,16 +1103,81 @@ function drawLuna(c, e) {
   drawName(c, 'Luna', 63, 12.5);
 }
 
-// The boss: an open rack of five units that go dark as it takes damage.
-function drawBoss(c, b) {
-  box(c, b.x - 64, b.y - 86, 128, 172, 5, b.flash > 0 ? '#fff' : '#241f2b');
+// The boss: an open rack of five units that are shot out of it one by one.
+const rackMaker = i => (i % 2 ? 'luna' : 'nshield');
+function drawRack(c, b, frame) {
+  box(c, b.x - 64, b.y - 86, 128, 172, 5, frame);
   box(c, b.x - 51, b.y - 74, 102, 148, 2, '#0f0c13');
-  const lit = Math.ceil(b.hp / b.max * 5);
-  for (let i = 0; i < 5; i++) {
-    const off = i >= lit;
-    drawEnemy(c, { x: b.x, y: b.y - 58 + i * 29, maker: i % 2 ? 'luna' : 'nshield', hp: 3, off, t: b.t + i, flash: 0, scale: 0.94 });
-  }
+}
+function drawSlot(c, b, i) { // empty: just the two rails
+  for (const s of [-51, 45]) box(c, b.x + s, b.y + slotY(i) + 9, 6, 3, 1, '#4a4254');
+}
+function drawScrews(c, b) {
   for (const s of [-57.5, 57.5]) for (let i = 0; i < 7; i++) disc(c, b.x + s, b.y - 72 + i * 24, 2, '#8d849b');
+}
+function drawBoss(c, b) {
+  drawRack(c, b, b.flash > 0 ? '#fff' : '#241f2b');
+  for (let i = 0, left = unitsLeft(b); i < SLOTS; i++) {
+    if (i < left) drawEnemy(c, { x: b.x, y: b.y + slotY(i), maker: rackMaker(i), hp: 3, t: b.t + i, flash: 0, scale: 0.94 });
+    else drawSlot(c, b, i);
+  }
+  drawScrews(c, b);
+}
+// A u.trust made for the rack: the name on the grille, and a display that wakes up smiling. on: from dark to fully awake.
+function drawRackUtrust(c, x, y, size, turn, on, t) {
+  c.save();
+  c.translate(x, y); c.rotate(turn); c.scale(size * 0.94, size * 0.94);
+  box(c, -52, -14, 104, 28, 3, '#14181c');
+  box(c, -52, -14, 104, 3, 2, '#59646d');
+  for (const s of [-50, 47]) box(c, s, -9, 3, 18, 1.5, '#8c98a1');
+  box(c, -43, -9, 50, 18, 2, '#2b3238');
+  for (let r = 0; r < 4; r++) for (let i = 0; i < 12; i++) disc(c, -40 + i * 3.9 + (r % 2) * 1.6, -6 + r * 4.2, 1.1, on > 0.5 ? '#27508f' : '#0b0d0f');
+  c.fillStyle = '#fff';
+  c.font = '800 13px Saira, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('u.trust', -18, 0.5);
+  box(c, 11, -10, 33, 20, 2.5, '#8c98a1');
+  box(c, 12.5, -8.5, 30, 17, 1.5, '#1b2a55');
+  if (on > 0) {
+    c.globalAlpha = Math.min(1, on);
+    box(c, 12.5, -8.5, 30, 17, 1.5, '#2f5cf0');
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.lineCap = 'round';
+    const hop = Math.abs(Math.sin(t * 6)) * 1.2;
+    c.beginPath();
+    for (const e of [21, 34]) { c.moveTo(e - 3, -1.5 - hop); c.quadraticCurveTo(e, -6.5 - hop, e + 3, -1.5 - hop); }
+    c.moveTo(23, 2.5); c.quadraticCurveTo(27.5, 7.5, 32, 2.5);
+    c.stroke();
+  }
+  c.restore();
+}
+function drawRefit(c, f) {
+  const done = f.t >= refitDone, dy = calm ? 0 : f.jolt * 4, rack = { x: f.x, y: f.y + dy };
+  if (done && f.t < refitLeaves + REFIT.leave) { // a blue glow around the finished rack
+    c.globalAlpha = 0.25 + 0.15 * Math.sin(f.t * 8) * (calm ? 0 : 1);
+    box(c, rack.x - 72, rack.y - 94, 144, 188, 11, '#2ea8ff');
+    c.globalAlpha = 1;
+  }
+  drawRack(c, rack, done ? BLUE : '#241f2b');
+  for (let i = 0; i < SLOTS; i++) drawSlot(c, rack, i);
+  for (let n = 0; n < f.seated; n++) {
+    drawRackUtrust(c, rack.x, rack.y + slotY(SLOTS - 1 - n), 1, 0, (f.t - landing(n)) * 5, f.t + n * 0.25);
+  }
+  drawScrews(c, rack);
+  for (let n = f.seated; n < f.sent; n++) { // on their way: a wide curve with a full turn, growing, and then the slam
+    if (calm) continue;
+    const k = clamp(1 - (landing(n) - f.t) / REFIT.flight, 0, 1), side = n % 2 ? 1 : -1, from = f.from[n];
+    const fly = clamp(k / 0.72, 0, 1), ease = fly * fly * (3 - 2 * fly), slam = clamp((k - 0.8) / 0.2, 0, 1) ** 2;
+    const x = from.x + (rack.x - from.x) * ease + side * Math.sin(ease * Math.PI) * Math.min(110, W * 0.22);
+    const y = from.y + (rack.y + slotY(SLOTS - 1 - n) - from.y) * ease;
+    for (let i = 1; i < 5; i++) { // blue streak behind it
+      const q = clamp(ease - i * 0.05, 0, 1);
+      c.globalAlpha = (1 - fly) * (0.5 - i * 0.09);
+      diamond(c, from.x + (rack.x - from.x) * q + side * Math.sin(q * Math.PI) * Math.min(110, W * 0.22), from.y + (y - from.y) * (ease ? q / ease : 0), 14 - i * 2, 14 - i * 2, '#2ea8ff');
+    }
+    c.globalAlpha = 1;
+    drawRackUtrust(c, x, y, 0.4 + ease * 1.1 - slam * 0.5, side * (1 - ease) * TAU, 0, f.t);
+  }
 }
 
 // Marvell: a PCIe card seen from above. Steel bracket leading, copper finned heatsink, gold edge contacts.
@@ -1761,6 +1894,8 @@ function drawWorld(c) {
   for (const e of state.enemies) drawEnemy(c, e);
   if (state.marvell) drawMarvell(c, state.marvell);
   if (state.boss) drawBoss(c, state.boss);
+  for (const w of state.wrecks) drawWreck(c, w);
+  if (state.refit) drawRefit(c, state.refit);
   for (const b of state.booms) drawBoom(c, b);
   if (p.fips > 0 && state.mode !== 'title') drawLaser(c, p);
   for (const f of state.flares) drawFlare(c, f);
@@ -2015,16 +2150,19 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   boom: ['sawtooth', 320, 42, 0.32, 0.11],
   glide: ['sine', 300, 620, 0.6, 0.07],
   flare: ['sine', 260, 1500, 0.5, 0.09],
+  launch: ['triangle', 420, 1300, 0.4, 0.05],
+  seat: ['square', 420, 90, 0.12, 0.08],
+  ping: ['triangle', 523, 520, 0.4, 0.09],
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
 };
-function sfx(name) {
+function sfx(name, pitch = 1) { // pitch: 2 is an octave up
   if (!audio || !soundOn || ((state.mode === 'title' || scoresOpen()) && name !== 'pickup')) return;
   const [type, from, to, secs, vol] = SOUNDS[name];
   const t = audio.currentTime;
   const osc = audio.createOscillator(), gain = audio.createGain();
   osc.type = type;
-  osc.frequency.setValueAtTime(from, t);
-  osc.frequency.exponentialRampToValueAtTime(to, t + secs);
+  osc.frequency.setValueAtTime(from * pitch, t);
+  osc.frequency.exponentialRampToValueAtTime(to * pitch, t + secs);
   gain.gain.setValueAtTime(vol, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + secs);
   osc.connect(gain).connect(output);
@@ -2129,7 +2267,7 @@ let music = null;
 const TUNES = { title: 'chase', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
 // The full drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
 const musicFeel = () => (state.mode === 'play'
-  ? { drums: !!state.boss || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
+  ? { drums: !!(state.boss || state.refit) || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
   : { drums: scoresOpen(), quick: 1 });
 function updateMusic() {
   const wanted = state.mode === 'play' ? playMusicIsOn() : song !== 'off';

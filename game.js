@@ -44,7 +44,7 @@ const MARVELL = { crossing: 7, again: [2, 4], hits: 3, face: '#e8855c', points: 
 const BOOM = {
   chip: 22, warn: 0.6, grow: 0.12, hurts: 0.25, lasts: 0.5,
   shades: ['#f0883f', '#f6b283', '#fbd9c0'], // the same orange for each level on How to play
-  reach: { phone: { easy: 1.5, medium: 2, hard: 3 }, wide: { easy: 2, medium: 3, hard: 4 } },
+  reach: { phone: { easy: 1, medium: 2, hard: 3 }, wide: { easy: 2, medium: 3, hard: 4 } },
 };
 const boomReach = (level = state.level) => BOOM.chip * BOOM.reach[layout === LAYOUTS.phone ? 'phone' : 'wide'][level];
 // Lunas aim, so they fire less: this share of the turns they get.
@@ -1463,11 +1463,10 @@ const worth = d => `${plural(d.hits, 'hit')}, ${d.points.toLocaleString()} point
 const keyHint = key => (touchFirst ? '' : ` (${key})`);
 const GUIDE = {
   shoot: [
-    { maker: 'nshield', name: 'nShield', facts: worth(MAKERS.nshield), notes: ['Throws smart cards'] },
-    { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), notes: ['Aims its keys at you'] },
-    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), notes: ['Comes after a third are gone'] },
+    { maker: 'nshield', name: 'nShield', facts: worth(MAKERS.nshield), throws: 'card', note: 'Throws smart cards' },
+    { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), throws: 'key', note: 'Aims its keys at you' },
+    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), throws: 'chip', note: 'Drops explosive chips' },
   ],
-  avoid: [['card', 'Smart card'], ['key', 'Key'], ['chip', 'Chip']],
   boom: ['Every chip explodes', 'It flashes first. The level sets the blast size'],
   move: [
     [drawMoveIcon, touchFirst ? 'Drag to move' : 'Arrow keys or mouse to move', touchFirst ? 'You fire for as long as you drag' : 'Hold Space or the mouse button to fire'],
@@ -1493,9 +1492,9 @@ const GUIDE = {
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 // On the first page the blasts keep the size they have in the game, so h leaves them out, and what follows
 // them (cost, foot) counts from their lower edge.
-const GUIDE_TALL = { h: 654, title: 28, move: [72, 108, 43], shoot: [190, 243, 79], avoid: [460, 501], boom: 562, blasts: 595, cost: 616, foot: 652 };
+const GUIDE_TALL = { h: 592, title: 28, move: [72, 108, 43], shoot: [198, 250, 82], boom: [478, 504], blasts: 522, cost: 546, foot: 590 };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
-const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], avoid: [98, 156], boom: 236, blasts: 276, cost: 312, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
+const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], boom: [98, 128], blasts: 154, cost: 190, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
 
 function drawMoveIcon(c) {
   c.scale(0.44, 0.44);
@@ -1573,28 +1572,23 @@ function drawGuide(c, t, page) {
         if (who.maker === 'marvell') drawMarvell(c, { x: 0, y: 0, hp: MARVELL.hits, t: t + i });
         else drawEnemy(c, { x: 0, y: 0, maker: who.maker, hp: MAKERS[who.maker].hits, t: t + i, flash: 0, scale: 1.2 });
       });
-      const top = y - 9 - who.notes.length * 9; // the text is centered on the picture
-      fade(start + 0.8, () => write(who.name, tx, top, 22));
-      fade(start + 1, () => write(who.facts, tx, top + 20, 16, 600));
-      fade(start + 1.15, () => who.notes.forEach((note, n) => write(note, tx, top + 38 + n * 18, 15, 500, '#3b5261')));
+      fade(start + 0.8, () => write(who.name, tx, y - 18, 22));
+      fade(start + 1, () => write(who.facts, tx, y + 2, 16, 600));
+      fade(start + 1.15, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
+      from(start + 1.15, 0.45, k => { // what it throws
+        c.globalAlpha = k;
+        c.translate(left + 348, y - (1 - k) * 60);
+        c.scale(1.45, 1.45);
+        drawCard(c, { kind: who.throws, x: 0, y: 0, a: who.throws === 'card' ? 0.35 : 0 });
+      });
     });
 
-    heading(4, 'Avoid', right, g.avoid[0], '#c23c00');
-    GUIDE.avoid.forEach(([kind, name], i) => {
-      const start = 4.2 + i * 0.25, x = right + half + (i - 1) * 118, y = g.avoid[1] * spread;
-      from(start, 0.45, k => {
-        c.globalAlpha = k;
-        c.translate(x, y - (1 - k) * 80);
-        c.scale(1.45, 1.45);
-        drawCard(c, { kind, x: 0, y: 0, a: kind === 'card' ? 0.35 : 0 });
-      });
-      fade(start + 0.3, () => write(name, x, y + 32, 16, 600, '#10202c', 'center'));
-    });
     // The blasts of the three levels at their real size, one inside the other. A chip falls into the middle,
     // flashes and explodes over and over, each time as on the next level.
-    fade(5, () => GUIDE.boom.forEach((line, n) => write(line, right + half, (g.boom + n * 20) * spread, n ? 15 : 18, n ? 500 : 800, n ? '#3b5261' : '#10202c', 'center')));
+    heading(4, GUIDE.boom[0], right, g.boom[0], '#c23c00');
+    fade(4.2, () => write(GUIDE.boom[1], right + half, g.boom[1] * spread, 15, 500, '#3b5261', 'center'));
     const below = blasts / z, big = below / 2, x = right + half - 44, y = (g.blasts + big) * spread;
-    const start = 5.2, now = calm ? 0 : (t - start) % 2.4, turn = Math.floor(Math.max(0, t - start) / 2.4) % levels.length;
+    const start = 4.4, now = calm ? 0 : (t - start) % 2.4, turn = Math.floor(Math.max(0, t - start) / 2.4) % levels.length;
     for (let i = levels.length - 1; i >= 0; i--) fade(start + i * 0.3, () => {
       const r = boomReach(levels[i]) / z, down = 1 - i; // Hard is named at the top, Easy at the bottom
       const px = x + r * Math.cos(down * 0.8), py = y + r * Math.sin(down * 0.8), ly = y + down * big * 0.68;
@@ -1609,7 +1603,7 @@ function drawGuide(c, t, page) {
       if (now < 1.6) drawCard(c, { kind: 'chip', x, y: calm ? y : y - (1.6 - now) * 18, boom: calm ? 0 : y, vy: 18 });
       else if (now < 1.6 + BOOM.lasts) drawBoom(c, { x, y, r: boomReach(levels[turn]) / z, t: now - 1.6 });
     });
-    fade(6, () => write(`A hit costs ${Object.values(LEVELS).map(l => l.cost).join(', ').replace(/, (\d)$/, ' or $1')} cHSMs, depending on the level`, right + half, (g.cost + below) * spread, 15, 600, '#10202c', 'center'));
+    fade(5.2, () => write(`A hit costs ${Object.values(LEVELS).map(l => l.cost).join(', ').replace(/, (\d)$/, ' or $1')} cHSMs, depending on the level`, right + half, (g.cost + below) * spread, 15, 600, '#10202c', 'center'));
   } else {
     heading(0.1, 'Catch', right, g.catch[0], BLUE);
     rows(0.3, g.catch, right, GUIDE.catch.map(([kind, what]) => [() => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what]));
@@ -1631,8 +1625,8 @@ function turnGuide(page) {
   state.page = page;
   state.guide = calm ? 60 : 0; // with reduced motion the finished page shows at once
   $('live').textContent = (page === 1
-    ? ['How to play, page 1 of 2.', ...GUIDE.move.map(([, name, what]) => `${name}: ${what}.`), ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.notes.join(' ')}.`),
-      `Avoid: ${GUIDE.avoid.map(a => a[1]).join(', ')}.`, `${GUIDE.boom[0]}. ${GUIDE.boom.slice(1).join(' ')}.`, 'Press anywhere for the next page.']
+    ? ['How to play, page 1 of 2.', ...GUIDE.move.map(([, name, what]) => `${name}: ${what}.`), ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.note}.`),
+      `${GUIDE.boom[0]}. ${GUIDE.boom.slice(1).join(' ')}.`, 'Press anywhere for the next page.']
     : ['Page 2 of 2.', ...GUIDE.catch.map(([kind, what]) => `Catch ${PICKUPS[kind].label}: ${what}.`),
       ...GUIDE.use.map(([, name, what]) => `${name}: ${what}.`), 'Press anywhere to go back.']).join(' ');
 }

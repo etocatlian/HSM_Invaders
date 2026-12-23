@@ -179,8 +179,9 @@ nav button { white-space: nowrap; }
 .phone #system { display: none; }
 .phone #chsmsBox { flex-wrap: wrap; width: 96px; column-gap: 4px; }
 .phone #chsmsBox .name { flex-basis: 100%; }
-.phone #chsms { min-width: 1.25em; text-align: left; }
-.phone #chsms.last { text-align: center; }
+/* The number starts right under the c of cHSMs. The red box of the last one reaches out around it. */
+.phone #chsms { min-width: 1.25em; margin-left: 0; text-align: left; }
+.phone #chsms.last { min-width: 0; margin: 0 calc(1.25em - 1ch - 1px) 0 -5px; padding: 0 5px; }
 .phone #gauge i { width: 16px; height: 19px; }
 .phone #mood { margin-left: auto; }
 .phone #mood svg { width: 32px; height: 32px; }

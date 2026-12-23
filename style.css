@@ -112,8 +112,8 @@ canvas {
 #name { flex: none; width: 236px; height: 46px; padding: 0 14px; font: inherit; font-size: 18px; font-weight: 600; text-align: center; color: var(--ink); background: #fff; border: 2px solid var(--blue); border-radius: 4px; }
 #name::placeholder { color: #4d6472; font-weight: 500; }
 #name:focus { outline: 3px solid #ff8a1f; outline-offset: 2px; }
-#scores { width: min(560px, 100%); margin: 6px 0 18px; border-collapse: collapse; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-#scores caption { padding-bottom: 6px; font-size: 22px; font-weight: 800; }
+#scores { --caption: 22px; width: min(560px, 100%); margin: 6px 0 18px; border-collapse: collapse; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+#scores caption { padding-bottom: 6px; font-size: var(--caption); line-height: 1.2; font-weight: 800; }
 #scores thead { position: absolute; clip-path: inset(50%); }
 #scores td { height: 30px; padding: 0 8px; text-align: left; white-space: nowrap; background: #fff; border-bottom: 2px solid var(--ice); }
 #scores td:first-child { width: 2.4em; font-weight: 800; color: var(--blue); }
@@ -125,11 +125,18 @@ canvas {
 /* A name that is already there reads as plain text, with a pencil, until it is pressed. */
 #myName:not(:placeholder-shown, :focus) { padding-left: 0; border-color: transparent; font-weight: 600; cursor: text; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%231d62b5'%3E%3Cpath d='M2 14l1-4 8-8 3 3-8 8zM12 1l1-1 3 3-1 1z'/%3E%3C/svg%3E") right 4px center / 13px no-repeat; }
 #myName:focus { outline: 2px solid #ff8a1f; }
+#head { display: contents; }
+/* The rows of the high score table sit in the exact middle of the screen, however many there are. The title goes above. */
+#panel.over, .phone #panel.over { display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); justify-content: center; justify-items: center; grid-template-columns: 100%; padding-block: 0; }
+#panel.over #head { display: block; align-self: end; margin-bottom: 6px; }
+#panel.over #scores, #panel.over #none { grid-area: 2 / 1; align-self: center; margin-block: 0; }
+#panel.over #scores:has(caption:not([hidden])) { margin-bottom: calc(1.2 * var(--caption) + 6px); } /* as much below as the caption takes above */
 #panel.over h1 { font-size: 40px; }
 #panel:not(.over) #none { display: none; }
 #panel.over { cursor: pointer; }
 #text:empty { display: none; }
-#chase { position: static; transform: none; flex: none; width: 100vw; height: 90px; margin: 0; }
+/* It gives way a little on windows too short for its full height. */
+#chase { position: static; transform: none; flex: 0 1 152px; min-height: 98px; width: 100vw; margin: 0; }
 #panel.over #text { margin: 4px 0 12px; font-size: 17px; }
 #panel.over #keys, #panel.over small { display: none; }
 /* Flat like the buttons below them. On looks like the chosen level, off is plain white. */
@@ -223,7 +230,7 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
 .phone #text { font-size: 17px; }
 .phone #panel h1 { font-size: 40px; }
 .phone #scores { font-size: 15px; }
-.phone #chase { height: 66px; }
+.phone #chase { flex-basis: 112px; min-height: 88px; }
 .phone #scores td { padding: 0 5px; }
 .phone #myName { font-size: 16px; } /* smaller text makes iPhones zoom in */
 #live { position: absolute; clip-path: inset(50%); }
@@ -238,6 +245,13 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   background: var(--ice);
 }
 #turn b { font-size: 28px; font-weight: 800; }
+@media (max-height: 740px) {
+  body:not(.phone) #panel.title { padding-top: 14px; }
+  body:not(.phone) #panel.title h1 { font-size: 48px; }
+  body:not(.phone) #panel.title #text { display: none; }
+  body:not(.phone) #levels { margin: 10px 0; }
+  body:not(.phone) #panel.title #keys { margin-top: 0; }
+}
 @media (max-height: 520px) {
   header { padding-block: 3px; column-gap: 18px; }
   header p { line-height: 1; }
@@ -246,9 +260,9 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   #panel h1 { font-size: 40px; }
   #text, #panel.over #text { display: none; }
   #panel.over h1 { font-size: 28px; }
-  #scores { margin-bottom: 8px; font-size: 14px; }
-  #scores caption { padding: 0; font-size: 16px; }
-  #chase { height: 58px; }
+  #scores { --caption: 16px; font-size: 14px; }
+  #chase { flex-basis: 98px; }
+  #panel.title { padding-top: 10px; }
   #scores td { height: 21px; border-width: 1px; }
   #myName { height: 20px; }
   #levels { margin: 6px 0 8px; }
@@ -264,13 +278,16 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
 @media (max-height: 720px) {
   .phone #panel, .phone #panel.solid { padding-top: 0; }
   .phone #panel.title { padding-top: 10px; }
+  .phone #panel.title #keys { display: none; } /* How to play covers it */
   .phone #panel.solid { background: rgb(220 235 243 / .85); }
   .phone #text { font-size: 16px; }
 }
 @media (max-height: 640px) {
-  .phone #scores { margin-bottom: 10px; font-size: 14px; }
+  #panel.over h1, .phone #panel.over h1 { font-size: 28px; }
+  #panel.over #text, .phone #panel.over #text { margin: 2px 0 4px; font-size: 15px; line-height: 1.25; }
+  .phone #scores { --caption: 18px; font-size: 14px; }
   .phone #scores td { height: 25px; }
-  .phone #chase { height: 52px; }
+  .phone #chase { flex-basis: 88px; min-height: 66px; }
   .phone #myName { height: 23px; }
   .phone #panel.title { padding-top: 6px; }
   .phone #panel.title h1 { font-size: 32px; }
@@ -279,7 +296,6 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   .phone #levels svg { width: 44px; height: 44px; }
   .phone #start { margin-top: 8px; }
   .phone #panel.title small { margin-top: 0; }
-  .phone #keys { display: none; } /* How to play covers it */
 }
 @media (max-width: 359px) {
   .phone header { gap: 8px; padding-inline: 8px; }

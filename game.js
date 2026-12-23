@@ -60,7 +60,7 @@ const PICKUPS = {
   tps40: { label: '40K TPS', color: '#c25400', time: 5, every: 0.025 },
   fips: { label: 'FIPS', color: '#10202c', time: 5 },
   sdk: { label: 'SDK', color: '#8a7400', time: 10 },
-  flare: { label: 'Counter side channel', color: '#6b3fc9', time: 0 },
+  flare: { label: 'Simulator', color: '#6b3fc9', time: 0 },
   pqc: { label: 'PQC shield', color: '#a33b76', time: 0 },
   spare: { label: 'Upgrade cHSMs', color: '#237a3b', time: 0, gives: 3 },
 };

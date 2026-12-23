@@ -1540,7 +1540,7 @@ function drawGuide(c, t, page) {
   const apart = clamp(mid - 400, 0, 30); // wider screens keep the two columns further apart
   // Neither page is as wide as its columns, so a small shift puts what is seen in the middle.
   const nudge = page === 1 ? (layout === LAYOUTS.phone ? -3.5 : tall ? -4 : -11.5) : tall ? -2.5 : -18;
-  const left = mid - nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid - nudge + (page === 1 ? -10.5 : 5) + apart, half = 190;
+  const left = mid - nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid - nudge + (page === 1 ? -10.5 : 5) + apart;
 
   const write = (text, x, y, size, weight = 800, color = '#10202c', align = 'left') => {
     c.font = `${weight} ${size}px Saira, sans-serif`;
@@ -1555,7 +1555,7 @@ function drawGuide(c, t, page) {
     c.restore();
   };
   const fade = (start, paint) => from(start, 0.35, k => { c.globalAlpha = k; paint(); });
-  const heading = (start, text, x, y, color) => fade(start, () => write(text, x + half, at(y), 25, 800, color, 'center'));
+  const heading = (start, text, x, y) => fade(start, () => write(text, x, at(y), 25, 800, BLUE)); // level with the left edge of the text below it
 
   const row = (start, x, y, icon, name, what) => {
     from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c, t); });
@@ -1563,13 +1563,13 @@ function drawGuide(c, t, page) {
   };
   const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.35, x, at(part[1] + i * part[2]), ...item));
   if (page === 1) {
-    fade(0.1, () => write('Move', left + 158, at(g.move[0]), 25, 800, BLUE));
+    heading(0.1, 'Move', left + 158, g.move[0]);
     GUIDE.move.forEach(([icon, name, notes], i) => { // laid out like the HSMs below
       const start = 0.3 + i * 0.35, y = at(g.move[1] + i * g.move[2]), top = y - 1 - notes.length * 9;
       from(start, 0.4, k => { c.translate(left + 72, y); c.scale(k, k); icon(c, t); });
       fade(start + 0.25, () => { write(name, left + 158, top, 20); notes.forEach((note, n) => write(note, left + 158, top + 20 + n * 18, 15, 500, '#3b5261')); });
     });
-    fade(1, () => write('Shoot', right + 158, at(g.shoot[0]), 25, 800, BLUE));
+    heading(1, 'Shoot', right + 158, g.shoot[0]);
     GUIDE.shoot.forEach((who, i) => {
       const start = 1.2 + i * 0.9, y = at(g.shoot[1] + i * g.shoot[2]), tx = right + 158;
       from(start, 0.9, k => {
@@ -1622,9 +1622,9 @@ function drawGuide(c, t, page) {
       drawCard(c, { kind: 'chip', x: 0, y: 0 });
     });
   } else {
-    heading(0.1, 'Catch', right, g.catch[0], BLUE);
+    heading(0.1, 'Catch', right + 66, g.catch[0]);
     rows(0.3, g.catch, right, GUIDE.catch.map(([kind, what]) => [() => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what]));
-    heading(2.2, 'Use', left, g.use[0], BLUE);
+    heading(2.2, 'Use', left + 66, g.use[0]);
     rows(2.4, g.use, left, GUIDE.use);
   }
 

@@ -950,7 +950,7 @@ function drawName(c, text, x, size) {
 function drawFace(c, e, x, y, w, h, { face } = MAKERS[e.maker]) {
   box(c, x, y, w, h, 1.5, e.off ? '#14161a' : face);
   if (e.off) return;
-  const blink = !calm && e.t % 4 < 0.14;
+  const blink = !calm && !e.awake && e.t % 4 < 0.14; // awake: eyes always open, for a picture people study
   const look = e.look ?? Math.round(clamp((state.player.x - e.x) / 150, -1, 1)); // the player is down left, below or down right
   const mid = x + w / 2;
   c.fillStyle = '#1c1f26';
@@ -1580,8 +1580,8 @@ function drawGuide(c, t, page) {
         }
         c.globalAlpha = 1;
         c.translate(x, y + (calm ? 0 : Math.sin(t * 2.4 + i) * 2));
-        if (who.maker === 'marvell') drawMarvell(c, { x: 0, y: 0, hp: MARVELL.hits, t: t + i });
-        else drawEnemy(c, { x: 0, y: 0, maker: who.maker, hp: MAKERS[who.maker].hits, t: t + i, flash: 0, scale: 1.2 });
+        if (who.maker === 'marvell') drawMarvell(c, { x: 0, y: 0, hp: MARVELL.hits, t: t + i, awake: true });
+        else drawEnemy(c, { x: 0, y: 0, maker: who.maker, hp: MAKERS[who.maker].hits, t: t + i, flash: 0, scale: 1.2, awake: true });
       });
       fade(start + 0.8, () => write(who.name, tx, y - 18, 22));
       fade(start + 1, () => write(who.facts, tx, y + 2, 16, 600));

@@ -38,7 +38,12 @@ const MAKERS = {
 
 // The Marvell card crosses above the fleet from right to left. The crossing takes the same time
 // on every screen, so it glides slower on a narrow phone. It pays 10 times as much as a Luna.
-const MARVELL = { crossing: 7, first: [2, 4.5], again: [2, 4], hits: 3, face: '#e8855c', points: 10 * MAKERS.luna.points, spark: '#e8855c' };
+const MARVELL = { crossing: 7, again: [2, 4], hits: 3, face: '#e8855c', points: 10 * MAKERS.luna.points, spark: '#e8855c' };
+// Some of its chips, picked at random, blow up at a random height in the lower half of the field. The blast reaches
+// three chip widths from the chip's center. The chip flashes for the last moments before.
+const BOOM = { share: 0.5, radius: 3 * 22, warn: 0.6, grow: 0.12, hurts: 0.25, lasts: 0.5 };
+// Lunas aim, so they fire less: this share of the turns they get.
+const LUNA_FIRE = 0.5;
 
 // The Utimaco Marketing Distortion Field: seconds of full power, and seconds to recharge.
 const FIELD = { drain: 8, refill: 18, rx: 94, ry: 80 };
@@ -181,7 +186,7 @@ function setLevel(name) {
 
 function resetWorld() {
   Object.assign(state, {
-    enemies: [], shots: [], cards: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0, marvellHp: 0, shards: [], rubble: 0,
+    enemies: [], shots: [], cards: [], booms: [], pickups: [], sparks: [], floats: [], boss: null, cheer: null, marvell: null, marvellIn: 0, marvellAt: 0, marvellHp: 0, shards: [], rubble: 0,
     group: { x: 0, y: 0, phase: 0, amp: 0, total: 1 },
     player: { x: W / 2, y: H - 42, w: 124, h: 30, cool: 0, safe: 0, chsms: CHSMS, shield: false, tenant: 0, tps: 0 },
     field: false, energy: 1, buzz: 0, charge: 0, sinceDrop: 0, shake: 0, blast: 0, banner: '', bannerTime: 0, nextWave: 0,
@@ -200,7 +205,7 @@ const FORMATIONS = [
 function startWave(n) {
   state.wave = n;
   state.enemies = [];
-  state.cards = [];
+  clearAir();
   state.boss = null;
   state.marvell = null;
   state.marvellHp = 0; // hits the wave's card still needs, none in a rack wave
@@ -229,7 +234,10 @@ function startWave(n) {
     });
   }
   const reach = Math.max(...state.enemies.map(e => Math.abs(e.hx))) + 52 * size;
-  state.marvellIn = rand(...MARVELL.first);
+  // The card first comes at a random point between a third of the fleet gone and the last unit left.
+  const third = Math.ceil(state.enemies.length / 3);
+  state.marvellAt = state.enemies.length - third - Math.floor(Math.random() * (state.enemies.length - third)); // units left
+  state.marvellIn = 0;
   state.marvellHp = MARVELL.hits;
   state.group = { x: W / 2, y: -rows * 44 * size, phase: 0, amp: Math.max(16, W / 2 - reach - 14), total: state.enemies.length };
   p.safe = Math.max(p.safe, 1);
@@ -294,6 +302,7 @@ function update(dt) {
   if (state.cheer) updateCheer(state.cheer, dt);
   moveShots(dt);
   moveCards(p, dt);
+  moveBooms(p, dt);
   movePickups(p, dt);
   moveShards(dt);
 
@@ -313,7 +322,7 @@ function update(dt) {
     if (!state.nextWave) {
       state.nextWave = greeting.hsm ? CHEER_TIME : 1.6;
       addScore(100 * state.wave);
-      state.cards = [];
+      clearAir();
       if (greeting.hsm) {
         state.cheer = { ...nextCheer(), t: 0, mood: nextMood() };
         state.cheer.track = silentTrack(state.cheer.text);
@@ -446,7 +455,7 @@ function moveGroup(dt) {
   if (!rank.length) return;
   if (Math.random() < dt * lv.fire * (layout.calm ? lv.phone.fire : 1) * (0.55 + heat() * 0.12)) {
     const e = rank[Math.floor(Math.random() * rank.length)];
-    attack(e);
+    if (e.maker !== 'luna' || Math.random() < LUNA_FIRE) attack(e);
   }
   const divers = state.enemies.filter(e => e.mode !== 'rank').length;
   if (divers < 1 + heat() * lv.dive / 4 && Math.random() < dt * lv.dive * (0.08 + heat() * 0.035)) {
@@ -477,7 +486,7 @@ function moveBoss(b, dt) {
 function moveMarvell(dt) {
   const m = state.marvell, alone = !state.enemies.length;
   if (!m) {
-    if (state.boss || !state.marvellHp) return;
+    if (state.boss || !state.marvellHp || state.enemies.length > state.marvellAt) return;
     if (alone) state.marvellIn = Math.min(state.marvellIn, 0.6);
     state.marvellIn -= dt;
     if (state.marvellIn > 0) return;
@@ -492,7 +501,8 @@ function moveMarvell(dt) {
   const lv = LEVELS[state.level];
   if ((m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
   m.fire = 1.3;
-  state.cards.push({ kind: 'chip', x: m.x, y: m.y + 26, vx: rand(-45, 45), vy: (190 + heat() * 8) * lv.pace, w: 17, h: 17, a: 0, va: 2 });
+  const boom = Math.random() < BOOM.share ? rand(H / 2, H) : null; // the height it blows up at
+  state.cards.push({ kind: 'chip', boom, x: m.x, y: m.y + 26, vx: rand(-45, 45), vy: (190 + heat() * 8) * lv.pace, w: 17, h: 17, a: 0, va: 2 });
   sfx('card');
 }
 
@@ -657,7 +667,7 @@ function hitBoss(b, n, x, y) {
   addScore(2500);
   state.floats.push({ x: b.x, y: b.y, text: '+2500', life: 1.6 });
   state.boss = null;
-  state.cards = [];
+  clearAir();
   state.shake = 1;
   if (state.player.chsms < CHSMS) state.player.chsms++;
   sfx('zeroize');
@@ -668,8 +678,31 @@ function moveCards(p, dt) {
     c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt;
     if (state.field && inField(c)) { c.gone = true; buzz(c.x, c.y); }
     else if (hits(c, p)) { c.gone = true; hurt(); }
+    else if (c.boom && c.y >= c.boom) {
+      c.gone = true;
+      state.booms.push({ x: c.x, y: c.y, t: 0, spent: false });
+      burst(c.x, c.y, 14, MARVELL.spark);
+      sfx('boom');
+    }
   }
   state.cards = state.cards.filter(c => !c.gone && c.y < H + 30);
+}
+
+// The blast hurts once, while it opens up, and only where it can be seen.
+const boomSize = b => BOOM.radius * Math.min(1, b.t / BOOM.grow);
+function moveBooms(p, dt) {
+  for (const b of state.booms) {
+    b.t += dt;
+    if (b.spent || b.t > BOOM.hurts) continue;
+    const dx = Math.max(0, Math.abs(b.x - p.x) - p.w / 2), dy = Math.max(0, Math.abs(b.y - p.y) - p.h / 2);
+    if (Math.hypot(dx, dy) < boomSize(b)) { b.spent = true; hurt(); }
+  }
+  state.booms = state.booms.filter(b => b.t < BOOM.lasts);
+}
+// Nothing in the air can hurt any more. Blasts already open only finish fading.
+function clearAir() {
+  state.cards = [];
+  for (const b of state.booms) b.spent = true;
 }
 
 function movePickups(p, dt) {
@@ -715,7 +748,7 @@ function zeroize() {
   if (state.mode !== 'play' || state.charge < fullCharge()) return;
   state.blast = 1;
   state.shake = 1;
-  state.cards = [];
+  clearAir();
   sfx('zeroize');
   for (const e of state.enemies) if (e.y > 0) damage(e, 2);
   state.enemies = state.enemies.filter(e => e.hp > 0);
@@ -900,6 +933,18 @@ function drawMarvell(c, m) {
   c.restore();
 }
 
+function drawBoom(c, b) {
+  const size = boomSize(b), left = 1 - b.t / BOOM.lasts;
+  c.globalAlpha = 0.55 * left;
+  disc(c, b.x, b.y, size, '#ff8a3c');
+  c.globalAlpha = 0.8 * left;
+  disc(c, b.x, b.y, size * 0.55 * left, '#fff3d6');
+  c.globalAlpha = left;
+  c.strokeStyle = '#c23c00';
+  c.lineWidth = 3;
+  c.beginPath(); c.arc(b.x, b.y, size, 0, TAU); c.stroke();
+  c.globalAlpha = 1;
+}
 function drawCard(c, k) {
   c.save();
   c.translate(k.x, k.y);
@@ -908,8 +953,9 @@ function drawCard(c, k) {
       box(c, p - 1.2, -11, 2.4, 22, 0.5, '#d99a1c');
       box(c, -11, p - 1.2, 22, 2.4, 0.5, '#d99a1c');
     }
-    box(c, -8, -8, 16, 16, 1.5, '#14583a');
-    box(c, -4.5, -4.5, 9, 9, 1, '#e8855c');
+    const lit = k.boom && k.boom - k.y < k.vy * BOOM.warn && (calm || (k.boom - k.y) / k.vy % 0.16 < 0.09); // about to blow up
+    box(c, -8, -8, 16, 16, 1.5, lit ? '#d3201f' : '#14583a');
+    box(c, -4.5, -4.5, 9, 9, 1, lit ? '#fff' : '#e8855c');
     c.restore();
     return;
   }
@@ -1263,7 +1309,7 @@ const GUIDE = {
     { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), note: 'Drops keys aimed at you' },
     { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), note: 'Shoot it down to end the wave' },
   ],
-  avoid: [['card', 'Smart card'], ['key', 'Key'], ['chip', 'Chip']],
+  avoid: [['card', 'Smart card'], ['key', 'Key'], ['chip', 'Chip, can explode']],
   catch: [
     ['tenant', `Three shots at once for ${PICKUPS.tenant.time} seconds`],
     ['tps', `Rapid fire for ${PICKUPS.tps.time} seconds`],
@@ -1350,6 +1396,12 @@ function drawGuide(c, t) {
       c.globalAlpha = k;
       c.translate(x, y - (1 - k) * 80);
       c.scale(1.45, 1.45);
+      if (kind === 'chip') { // a ring opens around it, like the blast in the game
+        const size = calm ? 1 : t * 0.8 % 1;
+        c.globalAlpha = k * (calm ? 0.4 : 1 - size);
+        disc(c, 0, 0, 10 + size * 12, '#ff8a3c');
+        c.globalAlpha = k;
+      }
       drawCard(c, { kind, x: 0, y: 0, a: kind === 'card' ? 0.35 : 0 });
     });
     fade(start + 0.3, () => write(name, x, y + 32, 16, 600, '#10202c', 'center'));
@@ -1447,6 +1499,7 @@ function drawWorld(c) {
   for (const e of state.enemies) drawEnemy(c, e);
   if (state.marvell) drawMarvell(c, state.marvell);
   if (state.boss) drawBoss(c, state.boss);
+  for (const b of state.booms) drawBoom(c, b);
   for (const k of state.cards) drawCard(c, k);
   for (const k of state.pickups) drawPickup(c, k);
 
@@ -1694,6 +1747,7 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   fieldOn: ['sine', 180, 920, 0.5, 0.13],
   fieldOff: ['sine', 700, 130, 0.4, 0.1],
   zap: ['triangle', 1700, 380, 0.08, 0.06],
+  boom: ['sawtooth', 320, 42, 0.32, 0.11],
   glide: ['sine', 300, 620, 0.6, 0.07],
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
 };

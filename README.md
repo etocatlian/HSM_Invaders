@@ -44,7 +44,7 @@ A game ends with the ten highest scores on your device, each with its name and d
 
 ## Difficulty
 
-Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how fast the enemies move and how often they shoot and dive. Your level and the best score for each one are kept in your browser's local storage.
+Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how fast the enemies move and how often they shoot and dive. On Medium and Hard they also aim, and start attacking while they fly in. A hit costs one cHSM on Easy, two on Medium and three on Hard. Your level and the best score for each one are kept in your browser's local storage.
 
 ## Files
 

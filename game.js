@@ -15,12 +15,19 @@ const CHSMS = 31;           // lives, shown as three diamonds worth 11, 10 and 1
 // How full each diamond is, left to right. They drain from the right.
 const diamonds = n => [n / 11, (n - 11) / 10, (n - 21) / 10].map(f => clamp(f, 0, 1));
 
-// pace: enemy speed. fire: how often they shoot. dive: how often they dive.
+// pace: enemy speed. fire: how often they shoot. dive: how often they dive. aim: how well they aim, from 0 to 1.
+// ahead: how many waves further on the first wave feels. entry: how fast the fleet flies in. eager: it attacks while it does.
+// cost: how many cHSMs a hit takes. grace: seconds of safety after it.
+// phone: a narrow phone has a smaller fleet and less room to dodge, so it has its own settings. fire: share of the
+// fire, rows: extra rows, fan: extra cards per throw of the rack, charge: how much longer Zeroize takes to charge.
 const LEVELS = {
-  easy: { pace: 0.75, fire: 0.6, dive: 0.4 },
-  medium: { pace: 1, fire: 1, dive: 1 },
-  hard: { pace: 1.4, fire: 2.2, dive: 2.5 },
+  easy: { pace: 0.75, fire: 0.6, dive: 0.4, aim: 0, ahead: 0, entry: 1, eager: false, cost: 1, grace: 2, phone: { fire: 0.6, rows: 0, fan: 0, charge: 1 } },
+  medium: { pace: 1.15, fire: 1.7, dive: 1.6, aim: 0.3, ahead: 2, entry: 1.3, eager: true, cost: 2, grace: 2, phone: { fire: 1.3, rows: 1, fan: 0, charge: 1.5 } },
+  hard: { pace: 1.6, fire: 3, dive: 3.5, aim: 0.8, ahead: 5, entry: 2, eager: true, cost: 3, grace: 1.3, phone: { fire: 2.2, rows: 2, fan: 1, charge: 2.5 } },
 };
+// How many kills charge Zeroize. Phone fleets are small, so there the harder levels ask for more.
+const fullCharge = () => Math.round(layout.zeroize * (layout.calm ? LEVELS[state.level].phone.charge : 1));
+const heat = () => state.wave + LEVELS[state.level].ahead; // what the enemies' speed and fire go by
 const BOSS_EVERY = 5;
 
 // Each face matches its maker's main colour. The Luna's blue is a touch lighter so the frown stands out.
@@ -54,7 +61,7 @@ let W = 960, H = 600, scale = 1, backdrop = null;
 const LAYOUTS = {
   desktop: { cols: () => (W >= 940 ? 7 : 6), pitch: 120, zeroize: 18, field: a => [Math.round(clamp(600 * a, 800, 1200)), 600] },
   tablet: { cols: () => 4, pitch: 114, zeroize: 14, field: a => [540, Math.round(clamp(540 / a, 700, 900))] },
-  phone: { cols: () => 2, pitch: 0, unit: 1.2, zeroize: 10, calm: 0.6, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
+  phone: { cols: () => 2, pitch: 0, unit: 1.2, zeroize: 10, calm: true, field: a => [400, Math.round(clamp(400 / a, 540, 900))] },
 };
 let layout = LAYOUTS.desktop;
 
@@ -196,7 +203,9 @@ function startWave(n) {
   const cols = layout.cols(), pitch = layout.pitch;
   const mid = (cols - 1) / 2;
   const size = layout.unit || 1, paired = cols === 2;
-  const rows = paired ? Math.max(4, f.rows) : f.rows;
+  const base = paired ? Math.max(4, f.rows) : f.rows;
+  const room = Math.floor((H - 330) / (44 * size)) + 1; // rows that fit with some way left to sink
+  const rows = paired ? Math.max(base, Math.min(base + LEVELS[state.level].phone.rows, room)) : base;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     if (!paired && !f.has(c, r, mid)) continue;
     const [gap, shift] = paired ? f.pair(r) : [pitch, f.rows === 3 && r % 2 && W >= 900 ? 20 : 0];
@@ -373,10 +382,10 @@ function moveGroup(dt) {
   const alive = state.enemies.length;
   if (!alive) return;
   const thin = 1 - alive / g.total;
-  g.phase += dt * lv.pace * (0.55 + state.wave * 0.03 + thin * 0.8);
+  g.phase += dt * lv.pace * (0.55 + heat() * 0.03 + thin * 0.8);
   const top = state.mode === 'title' ? 40 : 96; // room for the Marvell card
-  if (g.y < top) g.y = Math.min(top, g.y + 190 * dt);
-  else if (state.mode === 'play') g.y += dt * lv.pace * (3.5 + state.wave * 0.7) * (1 + thin * 2);
+  if (g.y < top) g.y = Math.min(top, g.y + 190 * lv.entry * dt);
+  else if (state.mode === 'play') g.y += dt * lv.pace * (3.5 + heat() * 0.7) * (1 + thin * 2);
   g.x = W / 2 + Math.sin(g.phase) * g.amp;
 
   const p = state.player;
@@ -388,7 +397,7 @@ function moveGroup(dt) {
     if (e.mode !== 'dive' && hy > H - 105) breached = true;
     if (e.mode === 'rank') { e.x = hx; e.y = hy; }
     else if (e.mode === 'dive') {
-      e.y += (170 + state.wave * 8) * lv.pace * dt;
+      e.y += (170 + heat() * 8) * lv.pace * dt;
       e.x += clamp(p.x - e.x, -110, 110) * dt * 0.9 + Math.sin(e.t * 5) * 90 * dt;
       e.x = clamp(e.x, e.w / 2, W - e.w / 2);
       if (state.field && inField(e)) { damage(e, 9); buzz(e.x, e.y); }
@@ -404,17 +413,17 @@ function moveGroup(dt) {
     }
   }
   state.enemies = state.enemies.filter(e => e.hp > 0);
-  if (state.mode !== 'play' || g.y < top) return;
+  if (state.mode !== 'play' || (g.y < top && !lv.eager)) return;
 
   if (breached) { g.y = top; say('Rack breach'); hurt(true); }
-  const rank = state.enemies.filter(e => e.mode === 'rank');
+  const rank = state.enemies.filter(e => e.mode === 'rank' && e.y > 10); // only those on screen
   if (!rank.length) return;
-  if (Math.random() < dt * lv.fire * (layout.calm || 1) * (0.55 + state.wave * 0.12)) {
+  if (Math.random() < dt * lv.fire * (layout.calm ? lv.phone.fire : 1) * (0.55 + heat() * 0.12)) {
     const e = rank[Math.floor(Math.random() * rank.length)];
     attack(e);
   }
-  const divers = state.enemies.length - rank.length;
-  if (divers < 1 + state.wave * lv.dive / 4 && Math.random() < dt * lv.dive * (0.08 + state.wave * 0.035)) {
+  const divers = state.enemies.filter(e => e.mode !== 'rank').length;
+  if (divers < 1 + heat() * lv.dive / 4 && Math.random() < dt * lv.dive * (0.08 + heat() * 0.035)) {
     const e = rank[Math.floor(Math.random() * rank.length)];
     e.mode = 'dive';
     sfx('dive');
@@ -431,7 +440,7 @@ function moveBoss(b, dt) {
   let fan = 3 + Math.floor(rage * 3) + Math.floor(state.wave / 10), spread = 85;
   if (layout.calm) {
     b.fire = (1.7 - rage * 0.4) / Math.sqrt(lv.fire);
-    fan = rage > 0.5 ? 2 : 1;
+    fan = (rage > 0.5 ? 2 : 1) + lv.phone.fan;
     spread = 130;
   }
   for (let i = 0; i < fan; i++) throwCard(b.x, b.y + b.h / 2, (i - (fan - 1) / 2) * spread, 215 * lv.pace);
@@ -457,7 +466,7 @@ function moveMarvell(dt) {
   const lv = LEVELS[state.level];
   if ((m.fire -= dt * lv.fire) > 0 || m.x < 20 || m.x > W - 20) return;
   m.fire = 1.3;
-  state.cards.push({ kind: 'chip', x: m.x, y: m.y + 26, vx: rand(-45, 45), vy: (190 + state.wave * 8) * lv.pace, w: 17, h: 17, a: 0, va: 2 });
+  state.cards.push({ kind: 'chip', x: m.x, y: m.y + 26, vx: rand(-45, 45), vy: (190 + heat() * 8) * lv.pace, w: 17, h: 17, a: 0, va: 2 });
   sfx('card');
 }
 
@@ -540,10 +549,15 @@ function drawShards(c) {
 }
 
 // nShields throw tumbling smart cards. Lunas drop PED keys, faster and aimed at the player.
+// On the harder levels both aim better: they throw towards where the player is standing.
 function attack(e) {
-  const speed = (190 + state.wave * 8) * LEVELS[state.level].pace;
-  if (e.maker === 'nshield') { throwCard(e.x + 8, e.y + 18, rand(-30, 30), speed); return; }
-  state.cards.push({ kind: 'key', x: e.x, y: e.y + 18, vx: clamp((state.player.x - e.x) * 0.22, -60, 60), vy: speed * 1.2, w: 11, h: 24, a: 0, va: 0 });
+  const { pace, aim } = LEVELS[state.level], speed = (190 + heat() * 8) * pace, key = e.maker === 'luna';
+  const vy = key ? speed * 1.2 : speed, off = state.player.x - e.x;
+  const exact = off * vy / Math.max(120, state.player.y - e.y);
+  const loose = key ? clamp(off * 0.22, -60, 60) : rand(-30, 30);
+  const vx = clamp(loose + (exact - loose) * aim, -170, 170);
+  if (!key) { throwCard(e.x + 8, e.y + 18, vx, vy); return; }
+  state.cards.push({ kind: 'key', x: e.x, y: e.y + 18, vx, vy, w: 11, h: 24, a: 0, va: 0 });
   sfx('card');
 }
 
@@ -596,7 +610,7 @@ function damage(e, n) {
   burst(e.x, e.y, 14, MAKERS[e.maker].spark);
   sfx('break');
   if (state.mode !== 'play') return;
-  state.charge = Math.min(layout.zeroize, state.charge + 1);
+  state.charge = Math.min(fullCharge(), state.charge + 1);
   const points = MAKERS[e.maker].points * (e.mode === 'dive' ? 2 : 1);
   addScore(points);
   state.floats.push({ x: e.x, y: e.y, text: `+${points}`, life: 0.8 });
@@ -655,9 +669,11 @@ function hurt(unblockable) {
   const p = state.player;
   if (state.mode !== 'play' || ((p.safe > 0 || state.field) && !unblockable)) return;
   state.shake = 1;
-  p.safe = 2;
+  const { cost, grace } = LEVELS[state.level], lost = Math.min(cost, p.chsms);
+  p.safe = grace;
   if (p.shield && !unblockable) { p.shield = false; burst(p.x, p.y, 16, PICKUPS.pqc.color); sfx('hit'); return; }
-  p.chsms--;
+  p.chsms -= lost;
+  if (cost > 1) state.floats.push({ x: p.x, y: p.y - 40, text: `-${lost} cHSM${lost > 1 ? 's' : ''}`, life: 1.3 });
   burst(p.x, p.y, 22, BLUE);
   sfx('hurt');
   if (p.chsms > 0) return;
@@ -670,7 +686,7 @@ function hurt(unblockable) {
 }
 
 function zeroize() {
-  if (state.mode !== 'play' || state.charge < layout.zeroize) return;
+  if (state.mode !== 'play' || state.charge < fullCharge()) return;
   state.blast = 1;
   state.shake = 1;
   state.cards = [];
@@ -1532,7 +1548,7 @@ function hud() {
     diamonds(n).forEach((f, i) => $('gauge').children[i].style.setProperty('--fill', n === 1 ? 0 : f));
     $('gauge').classList.toggle('last', n === 1);
   }
-  const fill = run.charge / layout.zeroize;
+  const fill = run.charge / fullCharge();
   if (shown.fill !== fill) {
     shown.fill = fill;
     $('zeroize').style.setProperty('--fill', fill);

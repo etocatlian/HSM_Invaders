@@ -1600,10 +1600,7 @@ function drawGuide(c, t, page) {
     rows(3, g.use, left, GUIDE.use);
   }
 
-  for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, (g.foot - 24) * spread, 6, 6, n === page ? BLUE : '#a9c3d4');
-  c.globalAlpha = calm ? 1 : 0.7 + 0.3 * Math.sin(t * 3.4);
-  const press = touchFirst ? 'Tap' : 'Press';
-  write(page === 1 ? `${press} anywhere for the next page` : `${press} anywhere to go back`, mid, g.foot * spread, 17, 600, BLUE, 'center');
+  for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, (g.foot - 8) * spread, 6, 6, n === page ? BLUE : '#a9c3d4'); // which page this is
   c.restore();
 }
 function openGuide() {

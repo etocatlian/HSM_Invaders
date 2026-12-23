@@ -1468,8 +1468,8 @@ const GUIDE = {
     { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), throws: 'chip', note: 'Drops explosive chips' },
   ],
   move: [
-    [drawMoveIcon, touchFirst ? 'Drag to move' : 'Arrow keys or mouse to move', touchFirst ? 'You fire for as long as you drag' : 'Hold Space or the mouse button to fire'],
-    [drawCountIcon, `${CHSMS} cHSMs`, 'Lose them all and the game is over'],
+    [drawMoveIcon, touchFirst ? 'Drag to move' : 'Arrow keys or mouse', touchFirst ? ['You fire for as long as you drag'] : ['Hold Space or the mouse', 'button to fire']],
+    [drawCountIcon, `${CHSMS} cHSMs`, ['Lose them all and', 'the game is over']],
   ],
   catch: [
     ['tenant', `Three shots at once for ${PICKUPS.tenant.time} seconds`],
@@ -1491,16 +1491,15 @@ const GUIDE = {
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 // On the first page the blasts keep the size they have in the game, so h leaves them out, and foot
 // counts from their lower edge.
-const GUIDE_TALL = { h: 528, title: 28, move: [72, 108, 43], shoot: [198, 250, 82], blasts: 476, foot: 526 };
+const GUIDE_TALL = { h: 540, title: 28, move: [72, 114, 56], shoot: [222, 272, 80], blasts: 488, foot: 538 };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
-const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], blasts: 89, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
+const GUIDE_WIDE = { h: 600, title: 42, move: [98, 144, 60], shoot: [256, 308, 94], blasts: 89, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
 
 function drawMoveIcon(c) {
-  c.scale(0.44, 0.44);
-  drawUtrust(c, 0, 0, state.player);
+  drawUtrust(c, 0, 0, { ...state.player, w: WIDE }); // as wide as the HSMs below it, also with Compact on in a waiting run
 }
 function drawCountIcon(c) {
-  for (const x of [-18, 0, 18]) diamond(c, x, 0, 8, 11, BLUE);
+  for (const x of [-27, 0, 27]) diamond(c, x, 0, 12, 16.5, BLUE);
 }
 function drawFieldIcon(c) {
   c.scale(0.28, 0.28);
@@ -1555,9 +1554,13 @@ function drawGuide(c, t, page) {
   };
   const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.35, x, (part[1] + i * part[2]) * spread, ...item));
   if (page === 1) {
-    heading(0.1, 'Move', left, g.move[0], '#10202c');
-    rows(0.3, g.move, left, GUIDE.move);
-    heading(1, 'Shoot', left, g.shoot[0], '#10202c');
+    fade(0.1, () => write('Move', left + 158, g.move[0] * spread, 25));
+    GUIDE.move.forEach(([icon, name, notes], i) => { // laid out like the HSMs below
+      const start = 0.3 + i * 0.35, y = (g.move[1] + i * g.move[2]) * spread, top = y - 1 - notes.length * 9;
+      from(start, 0.4, k => { c.translate(left + 72, y); c.scale(k, k); icon(c, t); });
+      fade(start + 0.25, () => { write(name, left + 158, top, 20); notes.forEach((note, n) => write(note, left + 158, top + 20 + n * 18, 15, 500, '#3b5261')); });
+    });
+    fade(1, () => write('Shoot', left + 158, g.shoot[0] * spread, 25));
     GUIDE.shoot.forEach((who, i) => {
       const start = 1.2 + i * 0.9, y = (g.shoot[1] + i * g.shoot[2]) * spread, tx = left + 158;
       from(start, 0.9, k => {
@@ -1630,7 +1633,7 @@ function turnGuide(page) {
   state.page = page;
   state.guide = calm ? 60 : 0; // with reduced motion the finished page shows at once
   $('live').textContent = (page === 1
-    ? ['How to play, page 1 of 2.', ...GUIDE.move.map(([, name, what]) => `${name}: ${what}.`), ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.note}.`),
+    ? ['How to play, page 1 of 2.', ...GUIDE.move.map(([, name, what]) => `${name}: ${what.join(' ')}.`), ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.note}.`),
       'Chips flash, then explode. The harder the level, the bigger the blast.', `One hit costs ${Object.entries(LEVELS).map(([name, l]) => `${plural(l.cost, 'cHSM')} on ${name}`).join(', ')}.`, 'Press anywhere for the next page.']
     : ['Page 2 of 2.', ...GUIDE.catch.map(([kind, what]) => `Catch ${PICKUPS[kind].label}: ${what}.`),
       ...GUIDE.use.map(([, name, what]) => `${name}: ${what}.`), 'Press anywhere to go back.']).join(' ');

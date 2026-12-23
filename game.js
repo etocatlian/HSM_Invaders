@@ -1489,11 +1489,11 @@ const GUIDE = {
 };
 // The tour has two pages: moving and the enemies, then bonuses and powers. Phones stack the parts of a page,
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
-// On the first page the blasts keep the size they have in the game, so h leaves them out, and what follows
-// them (cost, foot) counts from their lower edge.
-const GUIDE_TALL = { h: 576, title: 28, move: [72, 108, 43], shoot: [198, 250, 82], boom: 482, blasts: 506, cost: 530, foot: 574 };
+// On the first page the blasts keep the size they have in the game, so h leaves them out, and foot
+// counts from their lower edge.
+const GUIDE_TALL = { h: 558, title: 28, move: [72, 108, 43], shoot: [198, 250, 82], boom: 482, blasts: 508, foot: 556 };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
-const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], boom: 98, blasts: 128, cost: 164, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
+const GUIDE_WIDE = { h: 600, title: 42, move: [98, 140, 48], shoot: [244, 300, 96], boom: 98, blasts: 128, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
 
 function drawMoveIcon(c) {
   c.scale(0.44, 0.44);
@@ -1602,7 +1602,6 @@ function drawGuide(c, t, page) {
       if (now < 1.6) drawCard(c, { kind: 'chip', x, y: calm ? y : y - (1.6 - now) * 18, boom: calm ? 0 : y, vy: 18 });
       else if (now < 1.6 + BOOM.lasts) drawBoom(c, { x, y, r: boomReach(levels[turn]) / z, t: now - 1.6 });
     });
-    fade(5.2, () => write(`A hit costs ${Object.values(LEVELS).map(l => l.cost).join(', ').replace(/, (\d)$/, ' or $1')} cHSMs, depending on the level`, right + half, (g.cost + below) * spread, 15, 600, '#10202c', 'center'));
   } else {
     heading(0.1, 'Catch', right, g.catch[0], BLUE);
     rows(0.3, g.catch, right, GUIDE.catch.map(([kind, what]) => [() => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what]));
@@ -1625,7 +1624,7 @@ function turnGuide(page) {
   state.guide = calm ? 60 : 0; // with reduced motion the finished page shows at once
   $('live').textContent = (page === 1
     ? ['How to play, page 1 of 2.', ...GUIDE.move.map(([, name, what]) => `${name}: ${what}.`), ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.note}.`),
-      'Chips flash, then explode. The harder the level, the bigger the blast.', 'Press anywhere for the next page.']
+      'Chips flash, then explode. The harder the level, the bigger the blast.', `One hit costs ${Object.entries(LEVELS).map(([name, l]) => `${plural(l.cost, 'cHSM')} on ${name}`).join(', ')}.`, 'Press anywhere for the next page.']
     : ['Page 2 of 2.', ...GUIDE.catch.map(([kind, what]) => `Catch ${PICKUPS[kind].label}: ${what}.`),
       ...GUIDE.use.map(([, name, what]) => `${name}: ${what}.`), 'Press anywhere to go back.']).join(' ');
 }

@@ -757,7 +757,7 @@ function hitBoss(b, n, x, y) {
 
 // A beaten rack is refitted before it leaves. Its slots are empty by then, and five u.trust HSMs take off from the player,
 // one after the other, and slam into the empty slots from the bottom up. All times are in seconds.
-const REFIT = { first: 0.7, every: 0.5, flight: 0.65, cheer: 0.2, stay: 1.5, leave: 0.6 };
+const REFIT = { first: 0.7, every: 0.6, flight: 0.65, cheer: 0.25, stay: 2, leave: 0.6 };
 const SLOTS = 5, slotY = i => -58 + i * 29;
 const SCALE = [0, 4, 7, 12, 16]; // each one lands on a higher note
 const landing = i => REFIT.first + i * REFIT.every + REFIT.flight;
@@ -803,15 +803,19 @@ function moveRefit(f, dt) {
       state.sparks.push({ x: f.x + side * 50, y, vx: side * rand(60, 330), vy: rand(-110, 60), life: rand(0.25, 0.6), size: rand(3, 7), color: i % 3 ? '#2ea8ff' : BLUE });
     }
     f.jolt = 1;
-    sfx('seat');
-    sfx('ping', 2 ** (SCALE[f.seated] / 12));
+    const note = 2 ** (SCALE[f.seated] / 12);
+    sfx('seat');           // the clunk of the latch,
+    sfx('charge', note);   // the current rushing in,
+    sfx('ping', note);     // and a bell with its shimmer
+    sfx('ping', note * 2.01, 0.09);
+    sfx('ping', note * 3, 0.18);
     if (++f.seated === SLOTS) f.last = true;
   }
   if (f.last && f.t >= refitDone) {
     f.last = false;
     state.racks++;
     say(`${plural(state.racks, 'rack')} replaced`);
-    for (const n of [12, 16, 19]) sfx('ping', 2 ** (n / 12));
+    rackFanfare();
     for (let i = 0; i < 40; i++) state.sparks.push({ x: f.x + rand(-60, 60), y: f.y + rand(-80, 80), vx: rand(-260, 260), vy: rand(-280, 40), life: rand(0.5, 1), size: rand(4, 9), color: ['#2ea8ff', BLUE, '#ffc928'][i % 3] });
   }
   if (f.t > refitLeaves + REFIT.leave) state.refit = null;
@@ -1151,6 +1155,39 @@ function drawRackUtrust(c, x, y, size, turn, on, t) {
   }
   c.restore();
 }
+// The moment a unit locks in: the slot flares up white, then blue, light shoots out of both sides, and a diamond
+// shockwave runs outward. k: 0 to 1.
+function drawLanding(c, x, y, k) {
+  if (k >= 1) return;
+  const fade = (1 - k) ** 2, out = 1 - (1 - k) ** 3;
+  c.save();
+  c.translate(x, y);
+  const glow = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+  glow.addColorStop(0, `rgb(120 215 255 / ${0.95 * fade})`);
+  glow.addColorStop(0.45, `rgb(46 168 255 / ${0.55 * fade})`);
+  glow.addColorStop(1, 'rgb(46 168 255 / 0)');
+  c.save(); c.scale(125, 62); disc(c, 0, 0, 1, glow); c.restore();
+  if (!calm) {
+    const reach = 60 + out * 110; // the beams
+    const beam = c.createLinearGradient(-reach, 0, reach, 0);
+    beam.addColorStop(0, 'rgb(46 168 255 / 0)'); beam.addColorStop(0.5, `rgb(255 255 255 / ${fade})`); beam.addColorStop(1, 'rgb(46 168 255 / 0)');
+    c.fillStyle = beam;
+    c.fillRect(-reach, -5 * (1 - k), reach * 2, 10 * (1 - k));
+    for (const late of [0, 0.18]) { // the shockwave, twice
+      const q = clamp((k - late) / (1 - late), 0, 1), w = 50 + (1 - (1 - q) ** 3) * 95, h = w * 0.62;
+      if (!q) continue;
+      c.globalAlpha = (1 - q) * 0.9;
+      c.strokeStyle = late ? '#8fdcff' : '#2ea8ff'; c.lineWidth = 7 * (1 - q) + 1;
+      c.beginPath(); c.moveTo(0, -h); c.lineTo(w, 0); c.lineTo(0, h); c.lineTo(-w, 0); c.closePath(); c.stroke();
+    }
+  }
+  c.globalAlpha = Math.max(0, 1 - k * 2.6);
+  box(c, -51, -14, 102, 28, 3, '#fff');
+  c.globalAlpha = (1 - k) * 0.9;
+  c.strokeStyle = '#7fd6ff'; c.lineWidth = 3;
+  c.strokeRect(-50, -14, 100, 28);
+  c.restore();
+}
 function drawRefit(c, f) {
   const done = f.t >= refitDone, dy = calm ? 0 : f.jolt * 4, rack = { x: f.x, y: f.y + dy };
   if (done && f.t < refitLeaves + REFIT.leave) { // a blue glow around the finished rack
@@ -1164,6 +1201,7 @@ function drawRefit(c, f) {
     drawRackUtrust(c, rack.x, rack.y + slotY(SLOTS - 1 - n), 1, 0, (f.t - landing(n)) * 5, f.t + n * 0.25);
   }
   drawScrews(c, rack);
+  for (let n = 0; n < f.seated; n++) drawLanding(c, rack.x, rack.y + slotY(SLOTS - 1 - n), (f.t - landing(n)) / 0.75);
   for (let n = f.seated; n < f.sent; n++) { // on their way: a wide curve with a full turn, growing, and then the slam
     if (calm) continue;
     const k = clamp(1 - (landing(n) - f.t) / REFIT.flight, 0, 1), side = n % 2 ? 1 : -1, from = f.from[n];
@@ -2152,13 +2190,18 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   flare: ['sine', 260, 1500, 0.5, 0.09],
   launch: ['triangle', 420, 1300, 0.4, 0.05],
   seat: ['square', 420, 90, 0.12, 0.08],
-  ping: ['triangle', 523, 520, 0.4, 0.09],
+  charge: ['sawtooth', 180, 1500, 0.28, 0.045],
+  ping: ['triangle', 523, 520, 0.45, 0.08],
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
+  horn: ['sawtooth', 523, 523, 0.13, 0.05],
+  chord: ['sawtooth', 523, 523, 1.7, 0.055],
+  bell: ['triangle', 523, 523, 0.6, 0.045],
+  thump: ['triangle', 520, 60, 0.35, 0.16],
 };
-function sfx(name, pitch = 1) { // pitch: 2 is an octave up
+function sfx(name, pitch = 1, wait = 0) { // pitch: 2 is an octave up
   if (!audio || !soundOn || ((state.mode === 'title' || scoresOpen()) && name !== 'pickup')) return;
   const [type, from, to, secs, vol] = SOUNDS[name];
-  const t = audio.currentTime;
+  const t = audio.currentTime + wait;
   const osc = audio.createOscillator(), gain = audio.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(from * pitch, t);
@@ -2168,6 +2211,16 @@ function sfx(name, pitch = 1) { // pitch: 2 is an octave up
   osc.connect(gain).connect(output);
   osc.start(t);
   osc.stop(t + secs);
+}
+// The rack is full: three quick horn calls, then a big held chord over a drum hit, with bells running up on top.
+function rackFanfare() {
+  const at = n => 2 ** (n / 12); // semitones above C
+  for (const t of [0, 0.12, 0.24]) for (const n of [-5, 0, 4]) sfx('horn', at(n), t);
+  for (const n of [0, 4, 7, 12]) sfx('chord', at(n), 0.4);
+  sfx('chord', at(-12), 0.4);
+  sfx('thump', 1, 0.4);
+  [12, 16, 19, 24, 28, 31, 36].forEach((n, i) => sfx('bell', at(n), 0.5 + i * 0.07));
+  if (soundOn) music?.duck(1.8);
 }
 // The Marvell's own sound: a crack, a deep thump, and then the pieces tinkling down.
 let rumble = null;

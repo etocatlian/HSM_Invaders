@@ -386,7 +386,7 @@ function setGreeting(key, on) {
   $('hsm').setAttribute('aria-pressed', greeting.hsm);
   $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
 }
-// The music button on the home page only turns the music on and off, for every page but the game. It starts off.
+// The music button on the home page only turns the music on and off. It starts off. The game has its own button.
 // The older themes (Foundry, Neon Relay and Midnight Keys, the keys of THEMES) can't be chosen any more, but still play if added here.
 const SONGS = { off: 'off', valkyries: 'on' };
 let song = 'off', lastSong = 'valkyries', playMusicOn = false;
@@ -2321,11 +2321,11 @@ function speak(cheer) {
   music?.duck(cheer.voice.duration);
 }
 
-// The Ride of the Valkyries plays on every page but the game, and runs on from one page to the next. The game has no music.
-// Not used any more, but still here: the chase's own music ('chase') and the older themes, with a 'game' version, music
-// button (#tune) and N key for the game.
-let music = null;
-const TUNES = { title: 'ride', guide: 'ride', over: 'ride', scores: 'ride' };
+// The Ride of the Valkyries plays on every page, but in the game only if the player turns it on there. It runs on from one
+// page to the next, and after a pause it goes on where it stopped.
+// Not used any more, but still here: the chase's own music ('chase') and the older themes with their versions for each page.
+let music = null, musicBar = 0;
+const TUNES = { title: 'ride', guide: 'ride', play: 'ride', over: 'ride', scores: 'ride' };
 const GRAND = 58; // the bar where the ride turns to B major. The end of a game starts there.
 // The full drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
 const musicFeel = () => (state.mode === 'play'
@@ -2335,9 +2335,9 @@ function updateMusic() {
   const wanted = state.mode === 'play' ? playMusicIsOn() : song !== 'off';
   const tune = wanted && audio?.state === 'running' ? TUNES[state.mode] : undefined;
   if (music?.name !== tune || (tune && tune !== 'chase' && music.theme !== song)) {
-    music?.stop();
+    if (music) { musicBar = music.bar ?? 0; music.stop(); }
     music = !tune ? null : tune === 'chase' ? playGallop(audio, output, () => chase)
-      : playMusic(audio, output, song, tune, musicFeel, state.mode === 'over' ? GRAND : 0);
+      : playMusic(audio, output, song, tune, musicFeel, state.mode === 'over' ? GRAND : musicBar);
   }
   music?.tick();
 }
@@ -2364,7 +2364,7 @@ addEventListener('keydown', e => {
   if (scoresOpen()) { if (!e.repeat && !['Tab', 'ShiftLeft', 'ShiftRight'].includes(e.code)) { e.preventDefault(); closeScores(KEYS[e.code] ? 3000 : 1500); } return; }
   if (state.mode === 'guide') { e.preventDefault(); if (!e.repeat) pressGuide(); return; }
   if (e.code === 'KeyM' && !e.repeat) toggleSound();
-  if (e.code === 'KeyN' && !e.repeat && !$('tune').hidden && !$('tune').disabled) togglePlayMusic();
+  if (e.code === 'KeyN' && !e.repeat && !$('tune').disabled) togglePlayMusic();
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   if (e.code === 'KeyH' && !e.repeat) goHome();
   if (state.mode !== 'play') return;

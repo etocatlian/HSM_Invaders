@@ -152,6 +152,7 @@ function playMusic(audio, output, theme, name, feel, from = 0) {
   let queue = [], bar = a.intro ? -1 : from, next = audio.currentTime + 0.12;
   return {
     theme, name,
+    get bar() { return Math.max(0, bar); },
     // Called on every frame. Notes are handed over just ahead of time, so nothing piles up while the page sleeps.
     tick() {
       const now = audio.currentTime;

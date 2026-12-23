@@ -111,14 +111,22 @@ function addHighScore(run, list) {
 let openedAt = 0;
 function openScores(mode, title, text) {
   state.mode = mode;
-  Object.assign(chase, { pass: calm ? CHASES.length - 1 : 0, t: 0 });
   document.body.classList.add('reading');
   document.body.classList.remove('ready');
-  showPanel(title, text, 'Play', true);
+  showPanel(title, text, 'Play', false);
+  startDemo();
   openedAt = performance.now();
   setTimeout(() => { if (state.mode === mode) document.body.classList.add('ready'); }, mode === 'over' ? 1500 : 0);
 }
 const scoresOpen = () => state.mode === 'over' || state.mode === 'scores';
+// Behind the scores a small battle goes on by itself.
+function startDemo() {
+  fit(true);
+  resetWorld();
+  startWave(1);
+  state.banner = '';
+  if (calm) for (let i = 0; i < 240; i++) update(STEP); // a settled still
+}
 function closeScores(calmFor) {
   if (state.mode === 'over' && performance.now() - openedAt < calmFor) return;
   document.body.classList.remove('reading', 'ready');
@@ -242,7 +250,7 @@ function startGame() {
   sfx('start');
 }
 
-// The run waiting behind the home page, if any. The home page plays its demo in the same state,
+// The run waiting behind the home page, if any. The high scores play their demo in the same state,
 // so the run is set aside whole: resetWorld replaces every array and object it holds.
 let held = null;
 function goHome() {
@@ -265,10 +273,10 @@ function resumeHeld() {
 }
 
 function showTitle() {
+  if (state.mode !== 'title') Object.assign(chase, { pass: calm ? CHASES.length - 1 : 0, t: 0 });
   state.mode = 'title';
   resetWorld();
-  startWave(1);
-  state.banner = '';
+  state.wave = 1;
   showPanel('HSM Invaders', 'The nShields and Lunas are leaving their racks. Slide your u.trust into place and answer with blue diamonds.', held ? 'Resume' : 'Play', false);
 }
 
@@ -277,7 +285,7 @@ function showTitle() {
 function update(dt) {
   state.time += dt;
   const p = state.player;
-  if (state.mode === 'title') autopilot(p);
+  if (scoresOpen()) autopilot(p);
   movePlayer(p, dt);
   updateField(dt);
   moveGroup(dt);
@@ -297,7 +305,7 @@ function update(dt) {
   state.shake = Math.max(0, state.shake - dt * 2.5);
   state.blast = Math.max(0, state.blast - dt * 1.6);
 
-  if (state.mode === 'title') {
+  if (scoresOpen()) {
     if (state.enemies.length < 4) startWave(1 + Math.floor(Math.random() * 4)), state.banner = '';
     return;
   }
@@ -340,16 +348,30 @@ function setGreeting(key, on) {
   $('hsm').setAttribute('aria-pressed', greeting.hsm);
   $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
 }
-// The music button steps through these. It starts off, and the first press brings Neon Relay.
-const SONGS = { off: 'off', neon: 'Neon Relay', keys: 'Midnight Keys' };
-let song = 'off';
+// The music button on the home page steps through these, Foundry first. It sets the home page and the high scores.
+const SONGS = { off: 'off', foundry: 'Foundry', neon: 'Neon Relay', keys: 'Midnight Keys' };
+let song = 'off', lastSong = 'foundry', playMusicOn = false;
 function setSong(key) {
   song = key;
+  if (key !== 'off') lastSong = key;
   save('hsm-invaders-music', key);
   const button = $('music'), label = `Music: ${SONGS[key]}`;
   button.dataset.song = key;
   button.setAttribute('aria-label', label);
   button.title = label;
+  showPlayMusic();
+}
+// Music during a run has its own button, next to the sound effects. It starts off. With music off altogether it is off too.
+const playMusicIsOn = () => playMusicOn && song !== 'off';
+function setPlayMusic(on) {
+  playMusicOn = on;
+  save('hsm-invaders-play-music', on ? 'on' : 'off');
+  if (on && song === 'off') setSong(lastSong); else showPlayMusic();
+}
+function togglePlayMusic() { setPlayMusic(!playMusicIsOn()); }
+function showPlayMusic() {
+  $('tune').querySelector('span').textContent = playMusicIsOn() ? 'Music on' : 'Music off';
+  $('tune').setAttribute('aria-pressed', playMusicIsOn());
 }
 function setName(value) {
   state.name = value.replace(/\s+/g, ' ').trim();
@@ -373,8 +395,8 @@ function movePlayer(p, dt) {
   else if (input.pointerX !== null) p.x += clamp(input.pointerX - p.x, -speed * 1.6 * dt, speed * 1.6 * dt);
   p.x = clamp(p.x, p.w / 2 + 4 - EDGE, W - p.w / 2 - 4);
   p.safe -= dt; p.tenant -= dt; p.tps -= dt; p.cool -= dt;
-  if ((input.fire || state.mode === 'title') && p.cool <= 0) {
-    p.cool = state.mode === 'title' ? 0.55 : p.tps > 0 ? 0.13 : 0.27;
+  if ((input.fire || scoresOpen()) && p.cool <= 0) {
+    p.cool = scoresOpen() ? 0.55 : p.tps > 0 ? 0.13 : 0.27;
     const muzzle = p.y - p.h / 2 - 8;
     for (const vx of p.tenant > 0 ? [-120, 0, 120] : [0]) state.shots.push({ x: p.x, y: muzzle, vx, vy: -620 });
     sfx('fire');
@@ -387,7 +409,7 @@ function moveGroup(dt) {
   if (!alive) return;
   const thin = 1 - alive / g.total;
   g.phase += dt * lv.pace * (0.55 + heat() * 0.03 + thin * 0.8);
-  const top = state.mode === 'title' ? 40 : 96; // room for the Marvell card
+  const top = scoresOpen() ? 40 : 96; // room for the Marvell card
   if (g.y < top) g.y = Math.min(top, g.y + 190 * lv.entry * dt);
   else if (state.mode === 'play') g.y += dt * lv.pace * (3.5 + heat() * 0.7) * (1 + thin * 2);
   g.x = W / 2 + Math.sin(g.phase) * g.amp;
@@ -1369,11 +1391,11 @@ function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(backdrop, 0, 0);
   if (state.mode === 'guide') { ctx.setTransform(scale, 0, 0, scale, 0, 0); drawGuide(ctx, state.guide); return; }
-  if (scoresOpen()) return; // a quiet background for the list
-  if (state.mode === 'title') drawDemo(); else drawWorld(ctx);
+  if (state.mode === 'title') return; // a quiet background for the buttons and the chase
+  if (scoresOpen()) drawDemo(); else drawWorld(ctx);
 }
 
-// Behind the home page the demo keeps its colors but is very light, and it fades out completely around
+// Behind the high scores the demo keeps its colors but is very light, and it fades out completely around
 // the text and buttons. The mask holds that soft-edged area and is only redrawn when the page has moved.
 const mask = document.createElement('canvas');
 let maskFor = '';
@@ -1471,12 +1493,12 @@ function drawWorld(c) {
   }
 }
 
-// The chase on the high score screen, in the spirit of the breaks in old maze games.
+// The chase on the home page, in the spirit of the breaks in old maze games.
 // Each pass runs the opposite way to the one before. In the last one the u.trust turns the tables.
 const CHASES = [['nshield'], ['luna'], ['marvell'], ['nshield', 'luna', 'marvell'], ['nshield', 'luna', 'marvell']];
 const CHASE = { floor: 80, friend: 0.56, step: 134, gap: 242 };
 const SCARED = { talk: 'curious', end: 'curious', grin: 'open' }, PROUD = { talk: 'star', end: 'star', grin: 'open' };
-const chase = { pass: 0, t: 0 };
+const chase = { pass: calm ? CHASES.length - 1 : 0, t: 0 };
 
 const chaseWidth = () => $('chase').clientWidth / $('chase').clientHeight * 90;
 function moveChase(dt) {
@@ -1580,23 +1602,23 @@ function showPanel(title, text, action, solid) {
     : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);
   $('levels').hidden = state.mode !== 'title';
-  $('scores').hidden = $('chase').hidden = !scoresOpen();
+  $('scores').hidden = !scoresOpen();
   $('scores').caption.hidden = state.mode === 'scores'; // the title already says it
   $('start').hidden = scoresOpen();
   $('panel').classList.toggle('over', scoresOpen());
-  $('guide').hidden = $('top').hidden = $('greet').hidden = state.mode !== 'title';
+  $('guide').hidden = $('top').hidden = $('greet').hidden = $('chase').hidden = state.mode !== 'title';
   $('panel').classList.toggle('title', state.mode === 'title');
   $('panel').hidden = false;
   $('new').hidden = !(held && state.mode === 'title');
   $('start').classList.toggle('three', !$('new').hidden);
-  $('home').disabled = state.mode === 'title';
+  $('home').disabled = $('tune').disabled = state.mode === 'title'; // the home page has its own music button
   $('zeroize').disabled = $('field').disabled = true;
   $('pause').disabled = state.mode !== 'paused';
   if (document.activeElement !== $('name')) $('play').focus({ preventScroll: true });
 }
 function hidePanel() {
   $('panel').hidden = true;
-  $('zeroize').disabled = $('field').disabled = $('home').disabled = false;
+  $('zeroize').disabled = $('field').disabled = $('home').disabled = $('tune').disabled = false;
   $('pause').disabled = false;
   labelPause('Pause');
   document.activeElement?.blur();
@@ -1623,7 +1645,7 @@ function togglePause() {
 // On phones the four buttons used in play sit under the field, in reach of a thumb. Home stays out of the way at the top.
 function placeControls() {
   const phone = layout === LAYOUTS.phone;
-  (phone ? $('powers') : $('system')).append($('sound'), $('pause'));
+  (phone ? $('powers') : $('system')).append($('sound'), $('tune'), $('pause'));
   (phone ? document.querySelector('header') : $('system')).append($('home'));
   if (document.body.classList.toggle('phone', phone)) document.body.append($('powers'));
   else $('panel').before($('powers'));
@@ -1637,7 +1659,7 @@ function checkTurn() {
 
 function fit(reshape) {
   const box = canvas.parentElement.getBoundingClientRect();
-  const strip = () => (layout === LAYOUTS.phone || state.mode === 'guide' ? 0 : STRIP);
+  const strip = () => (layout === LAYOUTS.phone || state.mode === 'guide' || scoresOpen() ? 0 : STRIP);
   if (reshape) {
     layout = detectLayout(box.width / Math.max(1, box.height));
     [W, H] = layout.field((box.width - strip()) / Math.max(1, box.height));
@@ -1676,7 +1698,7 @@ const SOUNDS = { // [wave, start Hz, end Hz, seconds, volume]
   zeroize: ['sawtooth', 900, 40, 0.8, 0.13],
 };
 function sfx(name) {
-  if (!audio || !soundOn || (state.mode === 'title' && name !== 'pickup')) return;
+  if (!audio || !soundOn || ((state.mode === 'title' || scoresOpen()) && name !== 'pickup')) return;
   const [type, from, to, secs, vol] = SOUNDS[name];
   const t = audio.currentTime;
   const osc = audio.createOscillator(), gain = audio.createGain();
@@ -1740,14 +1762,14 @@ function keepAudible() {
     hush = new Audio(URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
     hush.loop = true;
   }
-  if (soundOn && hush.paused) hush.play().catch(() => {});
+  if ((soundOn || song !== 'off') && hush.paused) hush.play().catch(() => {});
 }
 
 // Browsers start sound only from a tap, click or key press, and iPhones suspend it again after a
 // call, a lock or a switch to another app. So every tap checks that it is still running.
 function wakeAudio() {
   try {
-    // By default an iPhone's Silent mode mutes this kind of sound. The game has its own sound button.
+    // By default an iPhone's Silent mode mutes this kind of sound. The game has its own sound buttons.
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
     if (!audio) {
       audio = new (window.AudioContext || window.webkitAudioContext)();
@@ -1789,7 +1811,8 @@ const musicFeel = () => (state.mode === 'play'
   ? { drums: !!state.boss || state.enemies.length <= state.group.total / 2, quick: state.player.chsms <= 3 ? 1.12 : 1 }
   : { drums: scoresOpen(), quick: 1 });
 function updateMusic() {
-  const tune = soundOn && song !== 'off' && audio?.state === 'running' ? TUNES[state.mode] : undefined;
+  const wanted = state.mode === 'play' ? playMusicIsOn() : song !== 'off';
+  const tune = wanted && audio?.state === 'running' ? TUNES[state.mode] : undefined;
   if (music?.name !== tune || (music && music.theme !== song)) {
     music?.stop();
     music = tune ? playMusic(audio, output, song, tune, musicFeel) : null;
@@ -1797,11 +1820,12 @@ function updateMusic() {
   music?.tick();
 }
 
+// The sound effects and the voice. The music has its own buttons.
 function toggleSound() {
   soundOn = !soundOn;
-  $('sound').querySelector('span').textContent = soundOn ? 'Sound on' : 'Sound off';
+  $('sound').querySelector('span').textContent = soundOn ? 'Effects on' : 'Effects off';
   $('sound').setAttribute('aria-pressed', soundOn);
-  if (!soundOn) hush?.pause();
+  if (!soundOn && song === 'off') hush?.pause();
   if (soundOn) sfx('pickup'); // a chirp confirms that sound works
 }
 
@@ -1818,6 +1842,7 @@ addEventListener('keydown', e => {
   if (scoresOpen()) { if (!e.repeat && !['Tab', 'ShiftLeft', 'ShiftRight'].includes(e.code)) { e.preventDefault(); closeScores(KEYS[e.code] ? 3000 : 1500); } return; }
   if (state.mode === 'guide') { e.preventDefault(); if (!e.repeat) closeGuide(); return; }
   if (e.code === 'KeyM' && !e.repeat) toggleSound();
+  if (e.code === 'KeyN' && !e.repeat && !$('tune').disabled) togglePlayMusic();
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   if (e.code === 'KeyH' && !e.repeat) goHome();
   if (state.mode !== 'play') return;
@@ -1895,7 +1920,7 @@ page.addEventListener('click', e => {
   }
 }, true);
 // Act on press, not click: a second finger never produces a click while the first one drags.
-for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound', toggleSound], ['pause', togglePause], ['home', goHome]]) {
+for (const [id, act] of [['zeroize', zeroize], ['field', toggleField], ['sound', toggleSound], ['tune', togglePlayMusic], ['pause', togglePause], ['home', goHome]]) {
   $(id).addEventListener('pointerdown', e => { e.preventDefault(); act(); });
   $(id).addEventListener('click', e => { if (e.detail === 0) act(); }); // keyboard and assistive tech
   $(id).addEventListener('pointerup', () => $(id).blur());
@@ -1904,7 +1929,7 @@ addEventListener('blur', () => { if (state.mode === 'play') togglePause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) hush?.pause(); if (document.hidden && state.mode === 'play') togglePause(); });
 new ResizeObserver(() => {
   const title = state.mode === 'title';
-  fit(title || state.mode === 'guide');
+  fit(title || state.mode === 'guide' || scoresOpen());
   if (title) showTitle();
   checkTurn();
 }).observe(canvas.parentElement);
@@ -1919,11 +1944,11 @@ function frame(now) {
   while (bank >= STEP) {
     bank -= STEP;
     if (state.mode === 'guide') { state.guide += STEP; state.time += STEP; }
-    if (scoresOpen() && !calm) { state.time += STEP; moveChase(STEP); }
-    if (state.mode === 'play' || (state.mode === 'title' && !calm)) update(STEP);
+    if (state.mode === 'title' && !calm) { state.time += STEP; moveChase(STEP); }
+    if (state.mode === 'play' || (scoresOpen() && !calm)) update(STEP);
   }
   draw();
-  if (scoresOpen()) drawChase();
+  if (state.mode === 'title') drawChase();
   hud();
   updateMusic();
   requestAnimationFrame(frame);
@@ -1933,14 +1958,15 @@ addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); 
 setLevel(load('hsm-invaders-level'));
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
-// Earlier versions started with everything on and saved that without being asked, so their settings are dropped once.
-const chosen = load('hsm-invaders-settings') === '2';
-save('hsm-invaders-settings', '2');
-for (const key of Object.keys(greeting)) setGreeting(key, chosen && load(`hsm-invaders-${key}`) === 'on');
+// Earlier versions saved their defaults without being asked, so those are dropped once: all of them from the
+// first version, and the music from the second, when it still started off.
+const settings = load('hsm-invaders-settings');
+save('hsm-invaders-settings', '3');
+for (const key of Object.keys(greeting)) setGreeting(key, settings >= '2' && load(`hsm-invaders-${key}`) === 'on');
 const savedSong = load('hsm-invaders-music');
-setSong(chosen && savedSong in SONGS ? savedSong : 'off');
+setPlayMusic(load('hsm-invaders-play-music') === 'on');
+setSong(settings === '3' && savedSong in SONGS ? savedSong : 'foundry');
 fit(true);
 showTitle();
 checkTurn();
-if (calm) for (let i = 0; i < 240; i++) update(STEP); // a settled still for the title
 requestAnimationFrame(frame);

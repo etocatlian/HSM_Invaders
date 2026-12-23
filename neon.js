@@ -1,5 +1,5 @@
 'use strict';
-// Neon Relay, the second theme and the one that plays by default. An original tune in the spirit of late seventies European electronic pop:
+// Neon Relay, the second theme. An original tune in the spirit of late seventies European electronic pop:
 // a pulsing sequenced bass, a gritty synth lead, string-machine chords and a steady four-on-the-floor beat.
 const NEON = {
   bpm: 124,

@@ -45,8 +45,9 @@ button {
 button:hover { background: #123f77; }
 button:focus-visible { outline: 3px solid #ff8a1f; outline-offset: 2px; }
 button svg { display: none; width: 24px; height: 24px; fill: #fff; }
-.waves, .mute { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
-#sound[aria-pressed=true] .mute, #sound[aria-pressed=false] .waves, #pause.held .bars, #pause:not(.held) .go { display: none; }
+.waves, .mute, .slash { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+#tune[aria-pressed=false] path:not(.slash) { opacity: .5; }
+#sound[aria-pressed=true] .mute, #sound[aria-pressed=false] .waves, #tune[aria-pressed=true] .slash, #pause.held .bars, #pause:not(.held) .go { display: none; }
 
 /* cHSMs: three diamonds that drain from right to left. */
 #chsmsBox { display: flex; align-items: center; }
@@ -98,6 +99,9 @@ canvas {
   text-align: center;
   pointer-events: none;
 }
+/* On the home page the content sits high, and the chase runs in the room left between the buttons and the small print. */
+#panel.title { justify-content: flex-start; padding-top: 5vh; padding-bottom: 12px; }
+#panel.title #chase { margin: auto 0; }
 #panel > * { pointer-events: auto; }
 :where(#panel > *) { margin: 0; }
 #panel h1 { margin: 0; font-weight: 800; font-size: clamp(40px, 9vw, 92px); line-height: 1; letter-spacing: -.02em; }
@@ -108,7 +112,7 @@ canvas {
 #name { flex: none; width: 236px; height: 46px; padding: 0 14px; font: inherit; font-size: 18px; font-weight: 600; text-align: center; color: var(--ink); background: #fff; border: 2px solid var(--blue); border-radius: 4px; }
 #name::placeholder { color: #4d6472; font-weight: 500; }
 #name:focus { outline: 3px solid #ff8a1f; outline-offset: 2px; }
-#scores { width: min(560px, 100%); margin: 0 0 18px; border-collapse: collapse; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+#scores { width: min(560px, 100%); margin: 6px 0 18px; border-collapse: collapse; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 #scores caption { padding-bottom: 6px; font-size: 22px; font-weight: 800; }
 #scores thead { position: absolute; clip-path: inset(50%); }
 #scores td { height: 30px; padding: 0 8px; text-align: left; white-space: nowrap; background: #fff; border-bottom: 2px solid var(--ice); }
@@ -134,7 +138,7 @@ canvas {
 @media (hover: hover) { #hsm:hover, #voice:hover, #music:hover { background: #eef5fa; } }
 #hsm[aria-pressed=true], #voice[aria-pressed=true], #music:not([data-song=off]) { background: #cfe4f6; box-shadow: inset 0 0 0 3px var(--blue); }
 #hsm[aria-pressed=true] svg, #voice[aria-pressed=true] svg, #music:not([data-song=off]) svg { filter: none; opacity: 1; }
-#music:not([data-song=off]) .off, #music:not([data-song=keys]) .keys, #music:not([data-song=neon]) .neon { display: none; }
+#music:not([data-song=off]) .off, #music:not([data-song=keys]) .keys, #music:not([data-song=neon]) .neon, #music:not([data-song=foundry]) .foundry { display: none; }
 #hsm svg { max-width: 82%; }
 #start { display: flex; gap: 12px; }
 #new { min-height: 56px; padding: 0 28px; background: #0f3763; font-size: 20px; }
@@ -195,13 +199,14 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
 .phone:has(#home:enabled) #bestBox { display: none; } /* Home takes this spot during a run */
 .phone #powers { gap: 7px; margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--blue); }
 .phone #powers button { white-space: normal; min-height: 54px; padding: 0 8px; font-size: 15px; line-height: 1.2; }
-.phone #field { flex: 1; order: -1; }
-.phone #zeroize { min-width: 80px; }
-.phone #sound, .phone #pause { position: relative; flex: none; width: 50px; }
-.phone #sound span, .phone #pause span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
-.phone #sound svg, .phone #pause svg { display: block; margin: auto; }
+.phone #field { flex: 1; order: -1; min-width: 0; padding: 0 4px; }
+.phone #zeroize { min-width: 72px; padding: 0 4px; }
+.phone #sound, .phone #tune, .phone #pause { position: relative; flex: none; width: 48px; padding: 0; }
+.phone #field .long { display: none; } /* the full name stays in How to play */
+.phone #sound span, .phone #tune span, .phone #pause span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+.phone #sound svg, .phone #tune svg, .phone #pause svg { display: block; margin: auto; }
 .phone #panel { padding: 18vh 14px 0; }
-.phone #panel.title { padding-top: 25vh; }
+.phone #panel.title { padding-top: 26px; }
 .phone #panel.solid { padding-top: 0; }
 .phone #panel.title #text { display: none; }
 .phone #levels { gap: 8px; margin: 14px 0 12px; }
@@ -236,7 +241,8 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
 @media (max-height: 520px) {
   header { padding-block: 3px; column-gap: 18px; }
   header p { line-height: 1; }
-  #panel { padding-block: 4vh; background: rgb(220 235 243 / .85); }
+  #panel { padding-block: 4vh; }
+  #panel.solid { background: rgb(220 235 243 / .85); }
   #panel h1 { font-size: 40px; }
   #text, #panel.over #text { display: none; }
   #panel.over h1 { font-size: 28px; }
@@ -256,7 +262,9 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   #keys { margin-top: 6px; }
 }
 @media (max-height: 720px) {
-  .phone #panel, .phone #panel.title, .phone #panel.solid { padding-top: 0; background: rgb(220 235 243 / .85); }
+  .phone #panel, .phone #panel.solid { padding-top: 0; }
+  .phone #panel.title { padding-top: 10px; }
+  .phone #panel.solid { background: rgb(220 235 243 / .85); }
   .phone #text { font-size: 16px; }
 }
 @media (max-height: 640px) {
@@ -264,6 +272,13 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   .phone #scores td { height: 25px; }
   .phone #chase { height: 52px; }
   .phone #myName { height: 23px; }
+  .phone #panel.title { padding-top: 6px; }
+  .phone #panel.title h1 { font-size: 32px; }
+  .phone #levels { margin: 6px 0 8px; }
+  .phone #levels label { padding: 4px; }
+  .phone #levels svg { width: 44px; height: 44px; }
+  .phone #start { margin-top: 8px; }
+  .phone #panel.title small { margin-top: 0; }
   .phone #keys { display: none; } /* How to play covers it */
 }
 @media (max-width: 359px) {
@@ -272,7 +287,8 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
   .phone #name { padding: 0 2px; font-size: 16px; }
   .phone #greet { gap: 5px; }
   .phone #greet button { width: 46px; }
-  .phone #zeroize { min-width: 66px; }
+  .phone #zeroize { min-width: 64px; }
   .phone #powers button { font-size: 14px; }
-  .phone #sound, .phone #pause { width: 44px; }
+  .phone #powers { gap: 5px; padding-inline: 6px; }
+  .phone #sound, .phone #tune, .phone #pause { width: 44px; }
 }

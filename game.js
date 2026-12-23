@@ -1468,7 +1468,7 @@ const GUIDE = {
     { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), throws: 'chip', note: 'Drops explosive chips' },
   ],
   move: [
-    [drawMoveIcon, touchFirst ? 'Drag to move' : 'Arrow keys or mouse', touchFirst ? ['You fire for as long as you drag'] : ['Hold Space or the mouse', 'button to fire']],
+    [drawMoveIcon, touchFirst ? 'Drag to move' : 'Arrow keys or mouse', touchFirst ? ['Your Utimaco u.trust HSM', 'auto-fires for as long', 'as you drag'] : ['Hold Space or the mouse', 'button to fire']],
     [drawCountIcon, `${CHSMS} cHSMs`, ['Lose them all and', 'the game is over']],
   ],
   catch: [
@@ -1490,7 +1490,7 @@ const GUIDE = {
 // The tour has two pages: moving and the enemies, then bonuses and powers. Phones stack the parts of a page,
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 // On the first page the blasts keep the size they have in the game, so h leaves them out.
-const GUIDE_TALL = { h: 504, move: [44, 87, 55], shoot: [208, 259, 78] };
+const GUIDE_TALL = { h: 520, move: [34, 92, 67], shoot: [226, 275, 78] };
 const GUIDE_TALL_2 = { h: 652, catch: [38, 80, 46], use: [498, 542, 52], foot: 640 };
 const GUIDE_WIDE = { h: 600, move: [48, 104, 92], shoot: [48, 104, 92], use: [48, 106, 76], catch: [48, 102, 51], foot: 578 };
 
@@ -1531,7 +1531,7 @@ function drawGuide(c, t, page) {
   c.scale(z, z);
   const apart = clamp(mid - 400, 0, 30); // wider screens keep the two columns further apart
   // Neither page is as wide as its columns, so a small shift puts what is seen in the middle.
-  const nudge = page === 1 ? (layout === LAYOUTS.phone ? 0 : tall ? 9 : 4) : tall ? -2.5 : -18;
+  const nudge = page === 1 ? (layout === LAYOUTS.phone ? -3.5 : tall ? 9 : 4) : tall ? -2.5 : -18;
   const left = mid - nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid - nudge + 5 + apart, half = 190;
 
   const write = (text, x, y, size, weight = 800, color = '#10202c', align = 'left') => {

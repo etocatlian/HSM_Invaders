@@ -1332,7 +1332,7 @@ function drawGuide(c, t) {
     });
     fade(start + 0.3, () => write(name, x, y + 32, 16, 600, '#10202c', 'center'));
   });
-  if (!tall) fade(6, () => write('Each hit costs one cHSM', left + half, (g.avoid[1] + 66) * spread, 16, 500, '#3b5261', 'center'));
+  if (!tall) fade(6, () => write(`A hit costs ${Object.values(LEVELS).map(l => l.cost).join(', ').replace(/, (\d)$/, ' or $1')} cHSMs, depending on the level`, left + half, (g.avoid[1] + 66) * spread, 16, 500, '#3b5261', 'center'));
 
   const row = (start, x, y, icon, name, what) => {
     from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c); });

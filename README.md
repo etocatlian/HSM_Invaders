@@ -26,7 +26,7 @@ The game picks its layout from the device. Desktops play on a wide field with si
 
 ## How it plays
 
-- You have 31 cHSMs. A smart card, a key, a diving unit or a formation reaching the floor costs one. The three diamonds in the top bar stand for 11, 10 and 10 of them, and drain from right to left. The last one turns red and pulses.
+- You have 31 cHSMs. A smart card, a key, a diving unit or a formation reaching the floor costs one to three, depending on the level. The three diamonds in the top bar stand for 11, 10 and 10 of them, and drain from right to left. The last one turns red and pulses.
 - An nShield takes 1 hit and pays 50 points. A Luna takes 2 hits and pays 100. Shooting a unit while it dives scores double.
 - Destroying units charges Zeroize, which clears every projectile, destroys every unit on screen and damages a full rack.
 - The Utimaco Marketing Distortion Field is a force field you turn on and off. It destroys every projectile and diving unit that touches it. Full power lasts 8 seconds, and it recharges in 18 seconds while off.

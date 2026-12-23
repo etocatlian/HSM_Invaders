@@ -1491,9 +1491,9 @@ const GUIDE = {
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 // On the first page the blasts keep the size they have in the game, so h leaves them out, and foot
 // counts from their lower edge.
-const GUIDE_TALL = { h: 540, title: 28, move: [72, 114, 56], shoot: [222, 272, 80], blasts: 488, foot: 538 };
+const GUIDE_TALL = { h: 566, title: 28, move: [72, 114, 56], shoot: [258, 307, 78], foot: 564 };
 const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
-const GUIDE_WIDE = { h: 600, title: 42, move: [98, 144, 60], shoot: [256, 308, 94], blasts: 89, use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
+const GUIDE_WIDE = { h: 600, title: 42, move: [98, 148, 80], shoot: [98, 148, 80], use: [112, 166, 66], catch: [112, 154, 44.5], foot: 562 };
 
 function drawMoveIcon(c) {
   drawUtrust(c, 0, 0, { ...state.player, w: WIDE }); // as wide as the HSMs below it, also with Compact on in a waiting run
@@ -1529,7 +1529,8 @@ function drawGuide(c, t, page) {
   const spread = H / z / (rest + blasts / z), mid = W / 2 / z;
   c.save();
   c.scale(z, z);
-  const left = tall ? mid - 190 : mid - 395, right = tall ? left : mid + 5, half = 190;
+  const apart = clamp(mid - 400, 0, 30); // wider screens keep the two columns further apart
+  const left = tall ? mid - 190 : mid - 395 - apart, right = tall ? left : mid + 5 + apart, half = 190;
 
   const write = (text, x, y, size, weight = 800, color = '#10202c', align = 'left') => {
     c.font = `${weight} ${size}px Saira, sans-serif`;
@@ -1560,11 +1561,11 @@ function drawGuide(c, t, page) {
       from(start, 0.4, k => { c.translate(left + 72, y); c.scale(k, k); icon(c, t); });
       fade(start + 0.25, () => { write(name, left + 158, top, 20); notes.forEach((note, n) => write(note, left + 158, top + 20 + n * 18, 15, 500, '#3b5261')); });
     });
-    fade(1, () => write('Shoot', left + 158, g.shoot[0] * spread, 25));
+    fade(1, () => write('Shoot', right + 158, g.shoot[0] * spread, 25));
     GUIDE.shoot.forEach((who, i) => {
-      const start = 1.2 + i * 0.9, y = (g.shoot[1] + i * g.shoot[2]) * spread, tx = left + 158;
+      const start = 1.2 + i * 0.9, y = (g.shoot[1] + i * g.shoot[2]) * spread, tx = right + 158;
       from(start, 0.9, k => {
-        const x = left + 72 + (1 - k) * (W / z - left + 60);
+        const x = right + 72 + (1 - k) * (W / z - right + 60);
         if (k < 0.98) for (let n = 1; n < 6; n++) {
           c.globalAlpha = 0.35 - n * 0.055;
           diamond(c, x + 70 + n * 24, y, 8 - n, 8 - n, (MAKERS[who.maker] || MARVELL).spark);
@@ -1579,15 +1580,15 @@ function drawGuide(c, t, page) {
       fade(start + 1.15, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
       from(start + 1.15, 0.45, k => { // what it throws
         c.globalAlpha = k;
-        c.translate(left + 348, y - (1 - k) * 60);
+        c.translate(right + 348, y - (1 - k) * 60);
         c.scale(1.45, 1.45);
         drawCard(c, { kind: who.throws, x: 0, y: 0, a: who.throws === 'card' ? 0.35 : 0 });
       });
     });
 
     // The blasts of the three levels at their real size, one inside the other, around a chip.
-    // They start where the HSMs do.
-    const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = (g.blasts + big) * spread;
+    // They start where the HSMs do, right below the Marvell, which drops the chips.
+    const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = (g.shoot[1] + 2 * g.shoot[2]) * spread + 42 + big;
     const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
     fade(4, () => { // the tops of the letters are level with the top of the circles
       c.font = '800 22px Saira, sans-serif'; c.textBaseline = 'middle';

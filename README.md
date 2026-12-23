@@ -13,12 +13,13 @@ It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a 
 | Utimaco Marketing Distortion Field | F | Tap the button |
 | Zeroize | Z | Tap the button, or tap with a second finger |
 | Pause | P or Esc | Pause button |
-| Sound | M | Sound button |
+| Sound effects and voice on or off | M | Speaker button |
+| Music during the game on or off | N | Note button |
 | Home | H | Home button |
 
 Home pauses the game and opens the start page, where Resume continues it and New Game starts over.
 
-On iPhones the game plays sound even in Silent mode, so use the sound button to mute it.
+On iPhones the game plays sound even in Silent mode, so use the speaker and note buttons to mute it.
 
 ## Desktop and phone
 
@@ -38,7 +39,7 @@ The nShields, Lunas and the Marvell card keep an eye on you: their eyes and eyeb
 
 If you turn it on, a talking u.trust fades in after each wave and congratulates you, with 17 different messages and six animations. Enter your name on the start page and it appears in the speech bubble. The name stays in your browser's local storage. Two icon buttons beside the name turn the u.trust and its voice on (blue) or off (white). Both start off. Without the u.trust there is no voice either.
 
-There are two original music themes: Neon Relay, a gritty synth pop tune with a drum machine, and Midnight Keys, an 8-bit style tune. Each has three versions: a calmer one on the start page, a driving one in the game, and one with its own opening on the high score screen. In the game the full drums join once half the fleet is gone, and the music speeds up when three cHSMs or fewer are left. The music icon on the start page steps through off, Neon Relay and Midnight Keys. It starts off, and your choice is remembered. The sound button also silences the music. Browsers start music only after the first tap, click or key press.
+There are three original music themes: Foundry, an industrial piece with heavy machine drums and a distorted bass, Neon Relay, a gritty synth pop tune with a drum machine, and Midnight Keys, an 8-bit style tune. Each has three versions: a calmer one on the start page, a driving one in the game, and one with its own opening on the high score screen. The music icon on the start page steps through Foundry, Neon Relay, Midnight Keys and off. It starts on Foundry. During the game the music is off until you turn it on with the note button. In the game the full drums join once half the fleet is gone, and the music speeds up when three cHSMs or fewer are left. The choices are remembered. The speaker button turns only the sound effects and the voice on or off. Browsers start music only after the first tap, click or key press.
 
 A game ends with the ten highest scores on your device, each with its name and date. The name from the start page is filled in, and pressing it in your new entry edits it. **High scores** on the start page opens the same list. Below it, the nShield, the Luna and the Marvell chase the u.trust across the screen, until it turns around and chases them. Press anywhere to close it. The list stays in your browser's local storage.
 
@@ -50,8 +51,9 @@ Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how 
 
 - `index.html`: page, score bar and menus
 - `style.css`: page styles
-- `music.js`: Midnight Keys, written as notes, the small synthesiser that plays it, and the player for both themes
+- `music.js`: Midnight Keys, written as notes, the small synthesiser that plays it, and the player for all themes
 - `neon.js`: Neon Relay and its synthesiser
+- `foundry.js`: Foundry, its drum recordings worked out in code, and its synthesiser
 - `voice.js`: the congratulation messages and their voice clips, made with the open [Kokoro](https://github.com/hexgrad/kokoro) voice model
 - `game.js`: simulation, drawing, sound and input. The difficulty levels are in `LEVELS` near the top.
 

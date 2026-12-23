@@ -39,7 +39,7 @@ The nShields, Lunas and the Marvell card keep an eye on you: their eyes and eyeb
 
 If you turn it on, a talking u.trust fades in after each wave and congratulates you, with 17 different messages and six animations. Enter your name on the start page and it appears in the speech bubble. The name stays in your browser's local storage. Two icon buttons beside the name turn the u.trust and its voice on (blue) or off (white). Both start off. Without the u.trust there is no voice either.
 
-There are three original music themes: Foundry, an industrial piece with heavy machine drums and a distorted bass, Neon Relay, a gritty synth pop tune with a drum machine, and Midnight Keys, an 8-bit style tune. Each has three versions: a calmer one on How to play, a driving one in the game, and one with its own opening on the high score screen. On the start page the chase has its own music whenever music is on: an 8-bit arrangement of the galloping finale of Rossini's William Tell Overture (1829), with one section for each run and a full stop in between. The music icon on the start page steps through off, Foundry, Neon Relay and Midnight Keys. It starts off. During the game the note button turns the music on or off, and it starts off too. In the game the full drums join once half the fleet is gone, and the music speeds up when three cHSMs or fewer are left. The choices are remembered. The speaker button turns only the sound effects and the voice on or off. Browsers start music only after the first tap, click or key press.
+During the game, on How to play and on the high score screen the music is Wagner's Ride of the Valkyries (1856), in our own arrangement for an 8-bit orchestra. It follows the opening of the piece, lasts 2:22 and then starts again. On the start page the chase has its own music: an 8-bit arrangement of the galloping finale of Rossini's William Tell Overture (1829), with one section for each run and a full stop in between. The music icon on the start page turns the music on or off. During the game the note button does the same for the game only. Both start off, and the choices are remembered. Three older original themes, Foundry, Neon Relay and Midnight Keys, are still in the code but can't be chosen. The speaker button turns only the sound effects and the voice on or off. Browsers start music only after the first tap, click or key press.
 
 A game ends with the ten highest scores on your device, each with its name, date and the number of racks replaced. The name from the start page is filled in, and pressing it in your new entry edits it. **High scores** on the start page opens the same list. Below it, the nShield, the Luna and the Marvell take turns chasing the u.trust across the screen, until it turns around and chases all three, who look scared. Press anywhere to close it. The list stays in your browser's local storage.
 
@@ -52,7 +52,9 @@ Pick Easy, Medium or Hard by its smiley on the title screen. The level sets how 
 - `index.html`: page, score bar and menus
 - `style.css`: page styles
 - `gallop.js`: the William Tell gallop for the chase on the start page. Its length sets the length of each run
-- `music.js`: Midnight Keys, written as notes, the small synthesiser that plays it, and the player for all themes
+- `valkyries.js`: the Ride of the Valkyries as one clip, made by `tools/valkyries.py`, which holds the score and the 8-bit orchestra (needs Python with numpy and scipy, and ffmpeg)
+- `ride.js`: plays that clip, and loads it only once music is on
+- `music.js`: Midnight Keys (no longer offered), written as notes, the small synthesiser that plays it, and the player for all themes
 - `neon.js`: Neon Relay and its synthesiser
 - `foundry.js`: Foundry, its drum recordings worked out in code, and its synthesiser
 - `voice.js`: the congratulation messages and their voice clips, made with the open [Kokoro](https://github.com/hexgrad/kokoro) voice model

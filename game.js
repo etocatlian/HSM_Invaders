@@ -386,9 +386,10 @@ function setGreeting(key, on) {
   $('hsm').setAttribute('aria-pressed', greeting.hsm);
   $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
 }
-// The music button on the home page steps through these. It starts off, and the first press brings Foundry. It sets the home page and the high scores.
-const SONGS = { off: 'off', foundry: 'Foundry', neon: 'Neon Relay', keys: 'Midnight Keys' };
-let song = 'off', lastSong = 'foundry', playMusicOn = false;
+// The music button on the home page only turns the music on and off. It starts off, and sets How to play and the high scores too.
+// The older themes (Foundry, Neon Relay and Midnight Keys, the keys of THEMES) can't be chosen any more, but still play if added here.
+const SONGS = { off: 'off', valkyries: 'on' };
+let song = 'off', lastSong = 'valkyries', playMusicOn = false;
 function setSong(key) {
   song = key;
   if (key !== 'off') lastSong = key;
@@ -2320,8 +2321,7 @@ function speak(cheer) {
   music?.duck(cheer.voice.duration);
 }
 
-// How to play, the game and the high scores each have their own version of the chosen theme. A pause is silent.
-// On the home page the chase has its own music, whichever theme is chosen.
+// The game, How to play and the high scores have the Ride of the Valkyries. A pause is silent. On the home page the chase has its own music.
 let music = null;
 const TUNES = { title: 'chase', guide: 'home', play: 'game', over: 'scores', scores: 'scores' };
 // The full drums join once half the fleet is gone, or for a rack. The last three cHSMs make it hurry.
@@ -2333,8 +2333,10 @@ function updateMusic() {
   const tune = wanted && audio?.state === 'running' ? TUNES[state.mode] : undefined;
   if (music?.name !== tune || (tune && tune !== 'chase' && music.theme !== song)) {
     music?.stop();
-    music = !tune ? null : tune === 'chase' ? playGallop(audio, output, () => chase) : playMusic(audio, output, song, tune, musicFeel);
+    music = !tune ? null : tune === 'chase' ? playGallop(audio, output, () => chase)
+      : song === 'valkyries' ? playRide(audio, output, tune) : playMusic(audio, output, song, tune, musicFeel);
   }
+  if (tune) loadRide(audio); // so that it is ready when a game starts
   music?.tick();
 }
 
@@ -2483,7 +2485,7 @@ for (const key of Object.keys(greeting)) setGreeting(key, settings >= 2 && load(
 setLevel(current ? load('hsm-invaders-level') : 'medium');
 const savedSong = load('hsm-invaders-music');
 setPlayMusic(current && load('hsm-invaders-play-music') === 'on');
-setSong(current && savedSong in SONGS ? savedSong : 'off');
+setSong(current && savedSong && savedSong !== 'off' ? 'valkyries' : 'off'); // someone who had an older theme on keeps music
 showTitle();
 checkTurn();
 requestAnimationFrame(frame);

@@ -348,7 +348,7 @@ function setGreeting(key, on) {
   $('hsm').setAttribute('aria-pressed', greeting.hsm);
   $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
 }
-// The music button on the home page steps through these, Foundry first. It sets the home page and the high scores.
+// The music button on the home page steps through these. It starts off, and the first press brings Foundry. It sets the home page and the high scores.
 const SONGS = { off: 'off', foundry: 'Foundry', neon: 'Neon Relay', keys: 'Midnight Keys' };
 let song = 'off', lastSong = 'foundry', playMusicOn = false;
 function setSong(key) {
@@ -1496,15 +1496,15 @@ function drawWorld(c) {
 // The chase on the home page, in the spirit of the breaks in old maze games.
 // Each pass runs the opposite way to the one before. In the last one the u.trust turns the tables.
 const CHASES = [['nshield'], ['luna'], ['marvell'], ['nshield', 'luna', 'marvell'], ['nshield', 'luna', 'marvell']];
-const CHASE = { floor: 80, friend: 0.56, step: 134, gap: 242 };
+const CHASE = { tall: 76, floor: 70, friend: 0.56, step: 120, gap: 170 }; // tall: the strip's height, which sets the size of everything in it
 const SCARED = { talk: 'curious', end: 'curious', grin: 'open' }, PROUD = { talk: 'star', end: 'star', grin: 'open' };
 const chase = { pass: calm ? CHASES.length - 1 : 0, t: 0 };
 
-const chaseWidth = () => $('chase').clientWidth / $('chase').clientHeight * 90;
+const chaseWidth = () => $('chase').clientWidth / $('chase').clientHeight * CHASE.tall;
 function moveChase(dt) {
   const enemies = CHASES[chase.pass % CHASES.length].length;
   const distance = chaseWidth() + CHASE.gap + enemies * CHASE.step + 90;
-  chase.t += dt * Math.max(210, chaseWidth() / 4.6) / distance;
+  chase.t += dt * Math.max(160, chaseWidth() / 4.6) / distance;
   if (chase.t >= 1.06) { chase.t = 0; chase.pass++; }
 }
 function drawChase() {
@@ -1514,7 +1514,7 @@ function drawChase() {
   if (page.width !== w || page.height !== h) { page.width = w; page.height = h; }
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, w, h);
-  c.scale(h / 90, h / 90);
+  c.scale(h / CHASE.tall, h / CHASE.tall);
 
   const width = chaseWidth(), turn = chase.pass % CHASES.length, who = CHASES[turn], brave = turn === CHASES.length - 1;
   const way = chase.pass % 2 ? -1 : 1, t = state.time, move = calm ? 0 : 1;
@@ -1955,17 +1955,17 @@ function frame(now) {
 }
 addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); showTitle(); } });
 
-setLevel(load('hsm-invaders-level'));
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
-// Earlier versions saved their defaults without being asked, so those are dropped once: all of them from the
-// first version, and the music from the second, when it still started off.
-const settings = load('hsm-invaders-settings');
-save('hsm-invaders-settings', '3');
-for (const key of Object.keys(greeting)) setGreeting(key, settings >= '2' && load(`hsm-invaders-${key}`) === 'on');
+// Everything starts off, on Medium. When these defaults last changed (version 4), the saved music and level were
+// dropped once for everyone. The u.trust and voice switches count since version 2.
+const settings = Number(load('hsm-invaders-settings')), current = settings >= 4;
+save('hsm-invaders-settings', '4');
+for (const key of Object.keys(greeting)) setGreeting(key, settings >= 2 && load(`hsm-invaders-${key}`) === 'on');
+setLevel(current ? load('hsm-invaders-level') : 'medium');
 const savedSong = load('hsm-invaders-music');
-setPlayMusic(load('hsm-invaders-play-music') === 'on');
-setSong(settings === '3' && savedSong in SONGS ? savedSong : 'foundry');
+setPlayMusic(current && load('hsm-invaders-play-music') === 'on');
+setSong(current && savedSong in SONGS ? savedSong : 'off');
 fit(true);
 showTitle();
 checkTurn();

@@ -1596,7 +1596,7 @@ function drawGuide(c, t, page) {
       c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
       c.beginPath(); c.moveTo(px, py); c.lineTo(lx - 7, ly); c.stroke();
       disc(c, px, py, 3, '#c23c00');
-      write(levels[i][0].toUpperCase() + levels[i].slice(1), lx, ly, 17, 600);
+      write(`${levels[i][0].toUpperCase() + levels[i].slice(1)} - 1 hit = ${plural(LEVELS[levels[i]].cost, 'cHSM')}`, lx, ly, 16, 600);
     });
     fade(start, () => {
       if (now < 1.6) drawCard(c, { kind: 'chip', x, y: calm ? y : y - (1.6 - now) * 18, boom: calm ? 0 : y, vy: 18 });

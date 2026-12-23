@@ -16,10 +16,6 @@
   <p>Wave <b id="wave">1</b></p>
   <p id="chsmsBox"><span class="name">cHSMs</span> <b id="chsms">31</b><span id="gauge" aria-hidden="true"><i></i><i></i><i></i></span></p>
   <span id="mood" role="img"></span>
-  <nav id="powers" aria-label="Powers">
-    <button id="field" type="button" aria-pressed="false" disabled><span>Utimaco Marketing Distortion Field</span><i></i></button>
-    <button id="zeroize" type="button" disabled><span>Zeroize</span><i></i></button>
-  </nav>
   <nav id="system" aria-label="Game">
     <button id="sound" type="button" aria-pressed="true"><span>Sound on</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="waves" d="M16 8q4 4 0 8M18.5 5q7 7 0 14"/><path class="mute" d="M16 9l6 6M22 9l-6 6"/></svg></button>
     <button id="pause" type="button"><span>Pause</span><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M6 4h4v16H6zM14 4h4v16h-4z"/><path class="go" d="M7 4l13 8-13 8z"/></svg></button>
@@ -28,6 +24,10 @@
 </header>
 <main>
   <canvas id="game" aria-label="Game field"></canvas>
+  <nav id="powers" aria-label="Powers">
+    <button id="zeroize" type="button" aria-label="Zeroize" title="Zeroize (Z)" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 11l5 5-5 5-5-5Z"/><path d="M16 5.5l10.5 10.5L16 26.5 5.5 16ZM16 1l15 15-15 15L1 16Z" fill="none" stroke="#fff" stroke-width="1.8"/></svg><span>Zeroize</span><i></i></button>
+    <button id="field" type="button" aria-pressed="false" aria-label="Utimaco Marketing Distortion Field" title="Utimaco Marketing Distortion Field (F)" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 25a13 13 0 0 1 26 0M8 25a8 8 0 0 1 16 0" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M11 22h10v5H11Z"/></svg><span><span class="long">Utimaco Marketing </span>Distortion Field</span><i></i></button>
+  </nav>
   <section id="panel">
     <h1 id="title">HSM Invaders</h1>
     <p id="text"></p>

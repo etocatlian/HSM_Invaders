@@ -2,7 +2,7 @@
 
 A browser arcade shooter set in a data centre. You are a u.trust rack appliance firing blue diamonds. The invaders are a mix of nShield and Luna appliances. nShields throw smart cards, and Lunas drop keys aimed at you, half as often. A Marvell PCIe card glides past in every regular wave.
 
-It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser to play. **How to play** on the start page introduces the invaders, their projectiles, the bonuses and your two powers.
+It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser to play. **How to play** on the start page has two pages: the invaders and their projectiles, then moving, the bonuses and your two powers. A press turns the page, and the next one returns to the start page.
 
 ## Controls
 

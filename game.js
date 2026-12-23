@@ -1305,11 +1305,16 @@ const worth = d => `${plural(d.hits, 'hit')}, ${d.points.toLocaleString()} point
 const keyHint = key => (touchFirst ? '' : ` (${key})`);
 const GUIDE = {
   shoot: [
-    { maker: 'nshield', name: 'nShield', facts: worth(MAKERS.nshield), note: 'Throws smart cards' },
-    { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), note: 'Drops keys aimed at you' },
-    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), note: 'Shoot it down to end the wave' },
+    { maker: 'nshield', name: 'nShield', facts: worth(MAKERS.nshield), notes: ['Throws smart cards'] },
+    { maker: 'luna', name: 'Luna', facts: worth(MAKERS.luna), notes: ['Aims its keys at you,', 'but fires half as often'] },
+    { maker: 'marvell', name: 'Marvell', facts: worth(MARVELL), notes: ['Comes after a third are gone.', 'Shoot it down to end the wave'] },
   ],
-  avoid: [['card', 'Smart card'], ['key', 'Key'], ['chip', 'Chip, can explode']],
+  avoid: [['card', 'Smart card'], ['key', 'Key'], ['chip', 'Chip']],
+  boom: ['Half of the chips explode', 'They flash first, lower down.', 'Stay 3 chip widths away'],
+  move: [
+    [drawMoveIcon, touchFirst ? 'Drag to move' : 'Arrow keys or mouse to move', touchFirst ? 'You fire for as long as you drag' : 'Hold Space or the mouse button to fire'],
+    [drawCountIcon, `${CHSMS} cHSMs`, 'Lose them all and the game is over'],
+  ],
   catch: [
     ['tenant', `Three shots at once for ${PICKUPS.tenant.time} seconds`],
     ['tps', `Rapid fire for ${PICKUPS.tps.time} seconds`],
@@ -1317,14 +1322,22 @@ const GUIDE = {
     ['spare', `Gives back up to ${PICKUPS.spare.gives} lost cHSMs`],
   ],
   use: [
-    [drawFieldIcon, `Utimaco Marketing Distortion Field${keyHint('F')}`, `Force field that destroys projectiles for ${FIELD.drain} seconds`],
+    [drawFieldIcon, `Utimaco Marketing Distortion Field${keyHint('F')}`, `Destroys projectiles for ${FIELD.drain} seconds`],
     [drawZeroizeIcon, `Zeroize${keyHint('Z')}`, 'Clears the screen. Destroy HSMs to charge it'],
   ],
 };
-// Rows of the tour: phones stack the four parts, wide screens pair them in two columns.
-const GUIDE_TALL = { h: 720, title: 30, shoot: [0, 90, 62], avoid: [262, 296], catch: [356, 390, 43], use: [556, 592, 48], foot: 696 };
-const GUIDE_WIDE = { h: 600, title: 40, shoot: [100, 152, 72], avoid: [372, 424], catch: [100, 146, 52], use: [350, 400, 62], foot: 566 };
+// The tour has two pages: the enemies, then moving, bonuses and powers. Phones stack the parts of a page,
+// wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
+const GUIDE_TALL = { h: 720, title: 30, shoot: [82, 134, 92], avoid: [396, 442], boom: 556, cost: 634, move: [82, 126, 54], catch: [238, 282, 52], use: [500, 546, 58], foot: 694 };
+const GUIDE_WIDE = { h: 600, title: 44, shoot: [112, 184, 118], avoid: [112, 172], boom: 330, cost: 440, move: [112, 166, 66], use: [320, 374, 66], catch: [112, 166, 66], foot: 556 };
 
+function drawMoveIcon(c) {
+  c.scale(0.44, 0.44);
+  drawUtrust(c, 0, 0, state.player);
+}
+function drawCountIcon(c) {
+  for (const x of [-18, 0, 18]) diamond(c, x, 0, 8, 11, BLUE);
+}
 function drawFieldIcon(c) {
   c.scale(0.28, 0.28);
   drawUtrust(c, 0, 0, state.player);
@@ -1343,7 +1356,7 @@ function drawZeroizeIcon(c, t) {
   }
 }
 
-function drawGuide(c, t) {
+function drawGuide(c, t, page) {
   const tall = W < 700, g = tall ? GUIDE_TALL : GUIDE_WIDE;
   c.fillStyle = 'rgb(232 243 249 / .8)';
   c.fillRect(0, 0, W, H);
@@ -1370,68 +1383,84 @@ function drawGuide(c, t) {
 
   write('How to play', mid, g.title * spread, tall ? 34 : 44, 800, '#10202c', 'center');
 
-  if (!tall) heading(0.2, 'Shoot', left, g.shoot[0], '#10202c');
-  GUIDE.shoot.forEach((who, i) => {
-    const start = 0.4 + i * 1.3, y = (g.shoot[1] + i * g.shoot[2]) * spread, tx = left + 158;
-    from(start, 0.9, k => {
-      const x = left + 72 + (1 - k) * (W / z - left + 60);
-      if (k < 0.98) for (let n = 1; n < 6; n++) {
-        c.globalAlpha = 0.35 - n * 0.055;
-        diamond(c, x + 70 + n * 24, y, 8 - n, 8 - n, (MAKERS[who.maker] || MARVELL).spark);
-      }
-      c.globalAlpha = 1;
-      c.translate(x, y + (calm ? 0 : Math.sin(t * 2.4 + i) * 2));
-      if (who.maker === 'marvell') drawMarvell(c, { x: 0, y: 0, hp: MARVELL.hits, t: t + i });
-      else drawEnemy(c, { x: 0, y: 0, maker: who.maker, hp: MAKERS[who.maker].hits, t: t + i, flash: 0, scale: 1.2 });
-    });
-    fade(start + 0.8, () => write(who.name, tx, y - 18, 22));
-    fade(start + 1, () => write(who.facts, tx, y + 2, 16, 600));
-    fade(start + 1.15, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
-  });
-
-  heading(4.6, 'Avoid', left, g.avoid[0], '#c23c00');
-  GUIDE.avoid.forEach(([kind, name], i) => {
-    const start = 4.9 + i * 0.3, x = left + half + (i - 1) * 118, y = g.avoid[1] * spread;
-    from(start, 0.45, k => {
-      c.globalAlpha = k;
-      c.translate(x, y - (1 - k) * 80);
-      c.scale(1.45, 1.45);
-      if (kind === 'chip') { // a ring opens around it, like the blast in the game
-        const size = calm ? 1 : t * 0.8 % 1;
-        c.globalAlpha = k * (calm ? 0.4 : 1 - size);
-        disc(c, 0, 0, 10 + size * 12, '#ff8a3c');
-        c.globalAlpha = k;
-      }
-      drawCard(c, { kind, x: 0, y: 0, a: kind === 'card' ? 0.35 : 0 });
-    });
-    fade(start + 0.3, () => write(name, x, y + 32, 16, 600, '#10202c', 'center'));
-  });
-  if (!tall) fade(6, () => write(`A hit costs ${Object.values(LEVELS).map(l => l.cost).join(', ').replace(/, (\d)$/, ' or $1')} cHSMs, depending on the level`, left + half, (g.avoid[1] + 66) * spread, 16, 500, '#3b5261', 'center'));
-
   const row = (start, x, y, icon, name, what) => {
-    from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c); });
+    from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c, t); });
     fade(start + 0.25, () => { write(name, x + 66, y - 10, 18); write(what, x + 66, y + 11, 15, 500, '#3b5261'); });
   };
-  heading(6.2, 'Catch', right, g.catch[0], BLUE);
-  GUIDE.catch.forEach(([kind, what], i) => row(6.5 + i * 0.4, right, (g.catch[1] + i * g.catch[2]) * spread, () => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what));
-  heading(7.8, 'Use', right, g.use[0], BLUE);
-  GUIDE.use.forEach(([icon, name, what], i) => row(8.1 + i * 0.5, right, (g.use[1] + i * g.use[2]) * spread, () => icon(c, t), name, what));
+  const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.35, x, (part[1] + i * part[2]) * spread, ...item));
+  if (page === 1) {
+    heading(0.1, 'Shoot', left, g.shoot[0], '#10202c');
+    GUIDE.shoot.forEach((who, i) => {
+      const start = 0.3 + i * 0.9, y = (g.shoot[1] + i * g.shoot[2]) * spread, tx = left + 158;
+      from(start, 0.9, k => {
+        const x = left + 72 + (1 - k) * (W / z - left + 60);
+        if (k < 0.98) for (let n = 1; n < 6; n++) {
+          c.globalAlpha = 0.35 - n * 0.055;
+          diamond(c, x + 70 + n * 24, y, 8 - n, 8 - n, (MAKERS[who.maker] || MARVELL).spark);
+        }
+        c.globalAlpha = 1;
+        c.translate(x, y + (calm ? 0 : Math.sin(t * 2.4 + i) * 2));
+        if (who.maker === 'marvell') drawMarvell(c, { x: 0, y: 0, hp: MARVELL.hits, t: t + i });
+        else drawEnemy(c, { x: 0, y: 0, maker: who.maker, hp: MAKERS[who.maker].hits, t: t + i, flash: 0, scale: 1.2 });
+      });
+      const top = y - 9 - who.notes.length * 9; // the text is centered on the picture
+      fade(start + 0.8, () => write(who.name, tx, top, 22));
+      fade(start + 1, () => write(who.facts, tx, top + 20, 16, 600));
+      fade(start + 1.15, () => who.notes.forEach((note, n) => write(note, tx, top + 38 + n * 18, 15, 500, '#3b5261')));
+    });
 
+    heading(3.2, 'Avoid', right, g.avoid[0], '#c23c00');
+    GUIDE.avoid.forEach(([kind, name], i) => {
+      const start = 3.4 + i * 0.25, x = right + half + (i - 1) * 118, y = g.avoid[1] * spread;
+      from(start, 0.45, k => {
+        c.globalAlpha = k;
+        c.translate(x, y - (1 - k) * 80);
+        c.scale(1.45, 1.45);
+        drawCard(c, { kind, x: 0, y: 0, a: kind === 'card' ? 0.35 : 0 });
+      });
+      fade(start + 0.3, () => write(name, x, y + 32, 16, 600, '#10202c', 'center'));
+    });
+    // A chip falls, flashes and explodes over and over, at the size it has in the game.
+    fade(4.4, () => {
+      const x = right + 74, y = g.boom * spread, now = calm ? 1.7 : (t - 4.4) % 2.4;
+      if (now < 1.6) drawCard(c, { kind: 'chip', x, y: y - (1.6 - now) * 50, boom: y, vy: 50 });
+      else if (now < 1.6 + BOOM.lasts) drawBoom(c, { x, y, t: now - 1.6 });
+      GUIDE.boom.forEach((line, n) => write(line, right + 158, y - 20 + n * 20, n ? 15 : 18, n ? 500 : 800, n ? '#3b5261' : '#10202c'));
+    });
+    fade(4.8, () => write(`A hit costs ${Object.values(LEVELS).map(l => l.cost).join(', ').replace(/, (\d)$/, ' or $1')} cHSMs, depending on the level`, right + half, g.cost * spread, 15, 600, '#10202c', 'center'));
+  } else {
+    heading(0.1, 'Move', left, g.move[0], '#10202c');
+    rows(0.3, g.move, left, GUIDE.move);
+    heading(1.1, 'Catch', right, g.catch[0], BLUE);
+    rows(1.3, g.catch, right, GUIDE.catch.map(([kind, what]) => [() => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what]));
+    heading(2.8, 'Use', left, g.use[0], BLUE);
+    rows(3, g.use, left, GUIDE.use);
+  }
+
+  for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, (g.foot - 24) * spread, 6, 6, n === page ? BLUE : '#a9c3d4');
   c.globalAlpha = calm ? 1 : 0.7 + 0.3 * Math.sin(t * 3.4);
-  write(touchFirst ? 'Tap anywhere to go back' : 'Press anywhere to go back', mid, g.foot * spread, 17, 600, BLUE, 'center');
+  const press = touchFirst ? 'Tap' : 'Press';
+  write(page === 1 ? `${press} anywhere for the next page` : `${press} anywhere to go back`, mid, g.foot * spread, 17, 600, BLUE, 'center');
   c.restore();
 }
-
 function openGuide() {
   state.mode = 'guide';
-  state.guide = calm ? 60 : 0; // with reduced motion the finished page shows at once
   $('panel').hidden = true;
   document.body.classList.add('reading');
   fit(true);
-  $('live').textContent = ['How to play.', ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.note}.`),
-    `Avoid: ${GUIDE.avoid.map(a => a[1]).join(', ')}.`, ...GUIDE.catch.map(([kind, what]) => `Catch ${PICKUPS[kind].label}: ${what}.`),
-    ...GUIDE.use.map(([, name, what]) => `${name}: ${what}.`), 'Press anywhere to go back.'].join(' ');
+  turnGuide(1);
 }
+function turnGuide(page) {
+  state.page = page;
+  state.guide = calm ? 60 : 0; // with reduced motion the finished page shows at once
+  $('live').textContent = (page === 1
+    ? ['How to play, page 1 of 2.', ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.notes.join(' ')}.`),
+      `Avoid: ${GUIDE.avoid.map(a => a[1]).join(', ')}.`, `${GUIDE.boom[0]}. ${GUIDE.boom.slice(1).join(' ')}.`, 'Press anywhere for the next page.']
+    : ['Page 2 of 2.', ...GUIDE.move.map(([, name, what]) => `${name}: ${what}.`), ...GUIDE.catch.map(([kind, what]) => `Catch ${PICKUPS[kind].label}: ${what}.`),
+      ...GUIDE.use.map(([, name, what]) => `${name}: ${what}.`), 'Press anywhere to go back.']).join(' ');
+}
+// A press on the first page opens the second, and a press on the second goes back to the home page.
+function pressGuide() { if (state.page === 1) turnGuide(2); else closeGuide(); }
 function closeGuide() {
   document.body.classList.remove('reading');
   $('live').textContent = '';
@@ -1442,7 +1471,7 @@ function closeGuide() {
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(backdrop, 0, 0);
-  if (state.mode === 'guide') { ctx.setTransform(scale, 0, 0, scale, 0, 0); drawGuide(ctx, state.guide); return; }
+  if (state.mode === 'guide') { ctx.setTransform(scale, 0, 0, scale, 0, 0); drawGuide(ctx, state.guide, state.page); return; }
   if (state.mode === 'title') return; // a quiet background for the buttons and the chase
   if (scoresOpen()) drawDemo(); else drawWorld(ctx);
 }
@@ -1894,7 +1923,7 @@ addEventListener('keydown', e => {
   }
   // Keys used to steer and shoot wait longer, because they may still be held down from the game.
   if (scoresOpen()) { if (!e.repeat && !['Tab', 'ShiftLeft', 'ShiftRight'].includes(e.code)) { e.preventDefault(); closeScores(KEYS[e.code] ? 3000 : 1500); } return; }
-  if (state.mode === 'guide') { e.preventDefault(); if (!e.repeat) closeGuide(); return; }
+  if (state.mode === 'guide') { e.preventDefault(); if (!e.repeat) pressGuide(); return; }
   if (e.code === 'KeyM' && !e.repeat) toggleSound();
   if (e.code === 'KeyN' && !e.repeat && !$('tune').disabled) togglePlayMusic();
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
@@ -1966,7 +1995,7 @@ page.addEventListener('pointerdown', () => {
   pressCounts = !scoresOpen() || (document.activeElement?.id !== 'myName' && document.body.classList.contains('ready'));
 }, true);
 page.addEventListener('click', e => {
-  if (state.mode === 'guide') { e.stopPropagation(); closeGuide(); }
+  if (state.mode === 'guide') { e.stopPropagation(); pressGuide(); }
   else if (e.target.closest('.mine td:nth-child(2)')) $('myName').focus(); // anywhere on the name edits it
   else if (scoresOpen()) {
     e.stopPropagation();

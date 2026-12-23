@@ -319,17 +319,17 @@ function nextCheer() {
 function withName(text) {
   return state.name ? text.replace(/!$/, () => `, ${state.name}!`) : text;
 }
-// The two switches on the start page: the friendly u.trust after each wave, and its voice.
-const greeting = { hsm: true, voice: true };
+// The two switches on the start page: the friendly u.trust after each wave, and its voice. Both start off.
+const greeting = { hsm: false, voice: false };
 function setGreeting(key, on) {
   greeting[key] = on;
   save(`hsm-invaders-${key}`, on ? 'on' : 'off');
   $('hsm').setAttribute('aria-pressed', greeting.hsm);
   $('voice').setAttribute('aria-pressed', greeting.hsm && greeting.voice); // no u.trust, no voice
 }
-// The music button steps through these. New players start with Neon Relay.
-const SONGS = { off: 'off', keys: 'Midnight Keys', neon: 'Neon Relay' };
-let song = 'neon';
+// The music button steps through these. It starts off, and the first press brings Neon Relay.
+const SONGS = { off: 'off', neon: 'Neon Relay', keys: 'Midnight Keys' };
+let song = 'off';
 function setSong(key) {
   song = key;
   save('hsm-invaders-music', key);
@@ -1904,10 +1904,12 @@ addEventListener('hashchange', () => { if (state.mode === 'title') { fit(true); 
 setLevel(load('hsm-invaders-level'));
 setName(load('hsm-invaders-name') || '');
 $('name').value = state.name;
-for (const key of Object.keys(greeting)) setGreeting(key, load(`hsm-invaders-${key}`) !== 'off');
-// Earlier versions saved 'on', from before there was a choice.
+// Earlier versions started with everything on and saved that without being asked, so their settings are dropped once.
+const chosen = load('hsm-invaders-settings') === '2';
+save('hsm-invaders-settings', '2');
+for (const key of Object.keys(greeting)) setGreeting(key, chosen && load(`hsm-invaders-${key}`) === 'on');
 const savedSong = load('hsm-invaders-music');
-setSong(savedSong in SONGS ? savedSong : 'neon');
+setSong(chosen && savedSong in SONGS ? savedSong : 'off');
 fit(true);
 showTitle();
 checkTurn();

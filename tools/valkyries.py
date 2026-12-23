@@ -12,7 +12,7 @@ import numpy as np
 from scipy.signal import butter, fftconvolve, sosfilt
 
 RATE = 44100
-LENGTH, BARS = 142, 81  # 2:22, as long as the part of the original it follows. About 103 beats a minute, three beats a bar.
+LENGTH, BARS = 142, 79  # 2:22, as long as the part of the original it follows. About 100 beats a minute, three beats a bar.
 BAR = LENGTH / BARS
 EIGHTH = BAR / 9
 rng = np.random.default_rng(1856)
@@ -24,50 +24,99 @@ def midi(name):
 
 
 # ---------- The score ----------
-# One chord a bar, and the tune as note@start:length in eighths. '<' starts before the bar line.
+# The tune follows the opening of the concert piece bar by bar, after the edition at flutetunes.com (Wagner, 1856).
+# The chords under it and the orchestra are ours.
+# One chord a bar, and the tune as note@start:length in eighths. A note at -1 leads into the bar.
 RIDE = [  # the call, in B minor
-    ('Bm', 'F#4@-1:.9 B4@0:1.45 F#4@1.5:.5 B4@2:.95 D5@3:2.9 B4@6:2.9'),
-    ('Bm', 'D5@0:1.45 B4@1.5:.5 D5@2:.95 F#5@3:2.9 D5@6:2.9'),
-    ('D', 'F#5@0:1.45 D5@1.5:.5 F#5@2:.95 A5@3:2.9 A4@6:2.9'),
-    ('D', 'D5@0:1.45 A4@1.5:.5 D5@2:.95 F#5@3:4.8'),
-    ('D', 'A4@-1:.9 D5@0:1.45 A4@1.5:.5 D5@2:.95 F#5@3:2.9 D5@6:2.9'),
-    ('D', 'F#5@0:1.45 D5@1.5:.5 F#5@2:.95 A5@3:2.9 F#5@6:2.9'),
-    ('F#m', 'A5@0:1.45 F#5@1.5:.5 A5@2:.95 C#6@3:2.9 C#5@6:2.9'),
-    ('F#', 'F#5@0:1.45 C#5@1.5:.5 F#5@2:.95 A#5@3:5.6'),
+    ('Bm', 'F#4@-1:0.9 B4@0:1.5 F#4@1.5:0.45 B4@2:0.9 D5@3:2.9 B4@6:2.9'),
+    ('Bm', 'D5@0:1.5 B4@1.5:0.45 D5@2:0.9 F#5@3:2.9 D5@6:2.9'),
+    ('D', 'F#5@0:1.5 D5@1.5:0.45 F#5@2:0.9 A5@3:2.9 A4@6:2.9'),
+    ('D', 'D5@0:1.5 A4@1.5:0.45 D5@2:0.9 F#5@3:11.9'),
+    ('D', ''),
+    ('D', ''),
+    ('D', ''),
+    ('D', 'A4@-1:0.93 D5@0:1.5 A4@1.5:0.45 D5@2:0.9 F#5@3:2.9 D5@6:2.9'),
+    ('D', 'F#5@0:1.5 D5@1.5:0.45 F#5@2:0.9 A5@3:2.9 F#5@6:2.9'),
+    ('F#m', 'A5@0:1.5 F#5@1.5:0.45 A5@2:0.9 C#6@3:2.9 C#5@6:2.9'),
+    ('F#', 'F#5@0:1.5 C#5@1.5:0.45 F#5@2:0.9 A#5@3:24.9'),
+    ('F#', ''),
+    ('F#', ''),
+    ('F#', ''),
 ]
 STORM = [  # the riders gather
-    ('Em', 'F#5@-1:.9 G5@0:1.45 E5@1.5:.5 G5@2:.95 B5@3:5.7'),
-    ('Em', 'F#5@-1:.9 G5@0:1.45 E5@1.5:.5 G5@2:.95 B5@3:5.7'),
-    ('F#', 'F#5@-1:.9 G5@0:1.45 E5@1.5:.5 G5@2:.95 A#5@3:2.9 F#5@6:2.9'),
-    ('Bm', 'B5@0:1.45 F#5@1.5:.5 B5@2:.95 D6@3:5.7'),
-    ('Em', 'F#5@-1:.9 G5@0:1.45 E5@1.5:.5 G5@2:.95 B5@3:5.7'),
-    ('Em', 'F#5@-1:.9 G5@0:1.45 E5@1.5:.5 G5@2:.95 B5@3:5.7'),
-    ('F#', 'F#5@-1:.9 G5@0:1.45 E5@1.5:.5 G5@2:.95 C#6@3:5.7'),
-    ('F#', 'F#5@-1:.9 F#5@0:1.45 F#5@1.5:.5 F#5@2:.95 A#5@3:2.9 C#6@6:2.9'),
+    ('Em', 'F#4@-1:0.9 G4@0:1.5 E4@1.5:0.45 G4@2:0.9 B4@3:3.9'),
+    ('Em', 'F#5@-1:0.93 G5@0:1.5 E5@1.5:0.45 G5@2:0.9 B5@3:3.9'),
+    ('C', 'F#4@-1:0.93 G4@0:1.5 E4@1.5:0.45 G4@2:0.9 C5@3:2.9 F#4@6:2.9'),
+    ('Bm', 'B4@0:1.5 D5@1.5:0.45 F#5@2:0.9 B5@3:12.9'),
+    ('Bm', ''),
+    ('Em', 'F#4@-1:0.93 G4@0:1.5 E4@1.5:0.45 G4@2:0.9 B4@3:3.9'),
+    ('Em', 'F#5@-1:0.93 G5@0:1.5 E5@1.5:0.45 G5@2:0.93 B5@3:3.9'),
+    ('F#', 'F#4@-1:0.93 G4@0:1.5 E4@1.5:0.45 G4@2:0.93 C#5@3:2.9 F#4@6:2.9'),
+    ('B', 'B4@0:1.5 D#5@1.5:0.45 F#5@2:0.9 B5@3:12.9'),
+    ('B', ''),
 ]
-GLORY = [  # the same call in B major, everybody plays
-    ('B', 'F#4@-1:.9 B4@0:1.45 F#4@1.5:.5 B4@2:.95 D#5@3:2.9 B4@6:2.9'),
-    ('B', 'D#5@0:1.45 B4@1.5:.5 D#5@2:.95 F#5@3:2.9 D#5@6:2.9'),
-    ('F#', 'F#5@0:1.45 C#5@1.5:.5 F#5@2:.95 A#5@3:2.9 A#4@6:2.9'),
-    ('F#', 'C#5@0:1.45 A#4@1.5:.5 C#5@2:.95 F#5@3:4.8'),
-    ('B', 'F#5@-1:.9 B5@0:1.45 F#5@1.5:.5 B5@2:.95 D#6@3:2.9 B5@6:2.9'),
-    ('E', 'G#5@0:1.45 E5@1.5:.5 G#5@2:.95 B5@3:2.9 E5@6:2.9'),
-    ('F#', 'A#5@0:1.45 F#5@1.5:.5 A#5@2:.95 C#6@3:2.9 A#5@6:2.9'),
-    ('B', 'B5@0:1.45 F#5@1.5:.5 B5@2:.95 D#6@3:5.6'),
+AGAIN = [  # the call once more
+    ('Bm', 'F#4@-1:0.93 B4@0:1.5 F#4@1.5:0.45 B4@2:0.93 D5@3:2.9 B4@6:2.9'),
+    ('Bm', 'D5@0:1.5 B4@1.5:0.45 D5@2:0.93 F#5@3:2.9 D5@6:2.9'),
+    ('D', 'F#5@0:1.5 D5@1.5:0.45 F#5@2:0.93 A5@3:2.9 A4@6:2.9'),
+    ('D', 'D5@0:1.5 A4@1.5:0.45 D5@2:0.93 F#5@3:3.9'),
+    ('D', 'A4@-1:0.93 D5@0:1.5 A4@1.5:0.45 D5@2:0.93 F#5@3:2.9 D5@6:2.9'),
+    ('D', 'F#5@0:1.5 D5@1.5:0.45 F#5@2:0.93 A5@3:2.9 F#5@6:2.9'),
+    ('F#m', 'A5@0:1.5 F#5@1.5:0.45 A5@2:0.93 C#6@3:2.9 C#5@6:2.9'),
+    ('F#', 'F#5@0:1.5 C#5@1.5:0.45 F#5@2:0.93 A#5@3:5.9'),
+]
+CRY = [  # the riders' battle cry
+    ('G+', 'G5@0:0.93 D#5@1:1.5 G4@2.5:0.5 B4@3:3.9'),
+    ('G+', 'G5@0:0.93 D#5@1:1.5 G4@2.5:0.5 B4@3:3.9'),
+    ('Em', 'B4@-1:0.9 B4@-0.5:0.5 E5@0:6.9'),
+    ('C', 'E5@-1:0.9 E5@-0.5:0.5 G5@0:6.9'),
+    ('C', 'G5@3:2.9 C5@6:2'),
+    ('C', 'C5@-1:0.93 G5@3:3.9'),
+    ('D', 'C5@-1:0.93 F#5@0:6.9 F#5@7:1'),
+    ('D', 'F#5@-1:0.93 A5@0:5.9'),
+    ('G+', 'G5@0:0.93 D#5@1:1.5 G4@2.5:0.5 B4@3:2.9 B5@6:0.93'),
+    ('G+', 'G5@0:0.93 D#5@1:1.5 G4@2.5:0.5 B4@3:2.9 B5@6:0.93'),
+    ('C', 'G5@0:0.93 E5@1:1.5 G4@2.5:0.5 C5@3:2.9 C6@6:0.93'),
+    ('C', 'G5@0:0.93 E5@1:1.5 G4@2.5:0.5 C5@3:2.9 C6@6:0.93'),
+    ('F#', 'F#5@0:16.9'),
+    ('F#', ''),
+]
+GLORY = [  # the call in B major, everybody plays
+    ('B', 'F#4@-1:0.93 B4@0:1.5 F#4@1.5:0.45 B4@2:0.9 D#5@3:2.9 B4@6:2.9'),
+    ('B', 'D#5@0:1.5 B4@1.5:0.45 D#5@2:0.9 F#5@3:2.9 D#5@6:2.9'),
+    ('D#m', 'F#5@0:1.5 D#5@1.5:0.45 F#5@2:0.9 A#5@3:2.9 A#4@6:2.9'),
+    ('D#m', 'D#5@0:1.5 A#4@1.5:0.45 D#5@2:0.9 F#5@3:3.9'),
+    ('D#m', 'A#4@-1:0.93 D#5@0:1.5 A#4@1.5:0.45 D#5@2:0.9 F#5@3:2.9 D#5@6:2.9'),
+    ('D#m', 'F#5@0:1.5 D#5@1.5:0.45 F#5@2:0.9 A#5@3:2.9 F#5@6:2.9'),
+    ('F#', 'A#5@0:1.5 F#5@1.5:0.45 A#5@2:0.9 C#6@3:2.9 C#5@6:2.9'),
+    ('F#', 'F#5@0:1.5 C#5@1.5:0.45 F#5@2:0.9 A#5@3:3.9'),
+    ('E', 'F#4@-1:0.93 G#4@0:1.5 E4@1.5:0.45 G#4@2:0.9 B4@3:3.9'),
+    ('E', 'F#5@-1:0.9 G#5@0:1.5 E5@1.5:0.45 G#5@2:0.9 B5@3:3.9'),
+    ('F#', 'F#4@-1:0.9 G#4@0:1.5 E4@1.5:0.45 G#4@2:0.9 C#5@3:2.9 F#4@6:2.9'),
+    ('B', 'B4@0:1.5 F#4@1.5:0.45 B4@2:0.9 D#5@3:3.9'),
+    ('E', 'F#4@-1:0.9 G#4@0:1.5 E4@1.5:0.45 G#4@2:0.9 B4@3:3.9'),
+    ('E', 'F#5@-1:0.9 G#5@0:1.5 E5@1.5:0.45 G#5@2:0.9 B5@3:3.9'),
+    ('F#', 'F#4@-1:0.9 G#4@0:1.5 E4@1.5:0.45 G#4@2:0.9 C#5@3:2.9 F#4@6:2.9'),
+    ('B', 'B4@0:1.5 F#4@1.5:0.45 B4@2:0.9 D#5@3:0.95 B4@4.5:0.45 D#5@5:0.9 F#5@6:0.95 D#5@7.5:0.45'),
+]
+TURN = [  # the last descent
+    ('B', 'F#5@-1:0.9 B5@0:3.9 A#5@4:1 G#5@5:0.93 F#5@6:0.93 E5@7:1'),
+    ('B', 'D#5@-1:0.93 C#5@0:0.93 B4@1:1 A#4@2:0.93 G#4@3:0.93 F#4@4:1 E4@5:0.93 D#4@6:0.93 F#4@7:1'),
+    ('B', 'B4@-1:0.93 B5@0:3.9 A#5@4:1 G#5@5:0.93 F#5@6:0.93 E5@7:1'),
+    ('F#', 'D#5@-1:0.93 C#5@0:0.93 B4@1:1 A#4@2:0.93 G#4@3:0.93 F#4@4:1 E4@5:0.93 D#4@6:0.93 F#4@7:1'),
+    ('B', 'B4@-1:0.93 B4@0:2 B5@3:2'),
 ]
 INTRO = [('Bm', '')] * 12  # trills and rushing strings, then the horses, then the brass
-CALM = [('B', 'B5@0:5.5'), ('F#', 'A#4@0:5.5')]
-TURN = [('B', 'B5@0:5.5'), ('G', 'D5@3:2.9 G5@6:2.9'), ('F#', 'A#5@0:8.5')]
 # name, bars, how full the orchestra is (0 to 1)
-FORM = [('intro', INTRO, 0.3), ('ride', RIDE, 0.55), ('ride', RIDE, 0.75), ('storm', STORM, 0.65), ('glory', GLORY, 0.9), ('calm', CALM, 0.5),
-        ('ride', RIDE, 0.8), ('storm', STORM, 0.75), ('glory', GLORY, 0.92), ('glory', GLORY, 1), ('turn', TURN, 0.85)]
+FORM = [('intro', INTRO, 0.3), ('ride', RIDE, 0.55), ('storm', STORM, 0.65), ('ride', AGAIN, 0.8), ('cry', CRY, 0.75),
+        ('glory', GLORY[:8], 0.92), ('glory', GLORY[8:], 1), ('turn', TURN, 1)]
 assert sum(len(bars) for _, bars, _ in FORM) == BARS
 LOOP = 2  # the player jumps back to this bar from the same place in the next round
 
 
 def chord(name):
     root = NAMES[name[0]] + name.count('#')
-    return [root, root + (3 if name.endswith('m') else 4), root + 7]
+    return [root, root + (3 if name.endswith('m') else 4), root + (8 if name.endswith('+') else 7)]
 
 
 def tones(name, low, high):  # every note of the chord within a range
@@ -79,104 +128,107 @@ def near(name, note):  # the chord's root nearest to a note
 
 
 # ---------- The instruments ----------
+# In the manner of an Atari ST: square waves, noise, chords as fast ripples, a buzzing bass, and sixteen loudness steps set
+# fifty times a second. Only there are more voices than the three it had, enough for an orchestra.
+WIDTHS = {'thin': 0.2, 'horn': 0.5, 'round': 0.5, 'buzz': 0.06}
+
+
 @lru_cache(None)
-def table(wave, bright, top):
-    """One turn of a wave, drawn from its overtones so that it never whistles. bright: how far the overtones reach."""
+def table(wave, top):
+    """One turn of a wave, drawn from its overtones so that it never whistles."""
     k = np.arange(1, top + 1)
-    size = {'saw': 1 / k, 'pulse': np.abs(np.sin(np.pi * k * 0.25)) / k, 'square': (k % 2) / k, 'triangle': (k % 2) / k ** 2}[wave]
-    if wave == 'saw' or wave == 'pulse':
-        size = size * np.exp(-((k - 1) / bright))
-    turn = np.sin(2 * np.pi * np.outer(np.arange(2048) / 2048, k)) @ size
-    return turn / np.sqrt(np.mean(turn ** 2))
+    at = np.arange(2048) / 2048
+    if wave == 'triangle':
+        turn = np.round(np.abs(at * 2 - 1) * 15) / 15 * 2 - 1
+    else:
+        size = np.abs(np.sin(np.pi * k * WIDTHS[wave])) / k * np.cos(np.pi / 2 * k / (top + 1)) ** 0.5
+        turn = np.sin(2 * np.pi * np.outer(at, k)) @ size
+    return (turn - turn.mean()) / np.sqrt(np.mean((turn - turn.mean()) ** 2))
 
 
-def tone(note, n, wave, bright, wobble=0.0, scoop=0.0, cents=0.0):
-    """A plain tone, n samples long. bright is one overtone reach, or a curve of them over the note, as in a swelling horn."""
+def tone(note, n, wave, wobble=0.0, scoop=0.0, cents=0.0):
+    """A plain tone, n samples long. note may be a curve, for chords that are played as a very fast ripple."""
     t = np.arange(n) / RATE
-    f = 440 * 2 ** ((note - 69 + cents / 100) / 12)
-    bend = np.zeros(n)
+    bend = np.zeros(n) + cents
     if wobble:
-        bend += wobble * np.clip((t - 0.18) / 0.25, 0, 1) * np.sin(2 * np.pi * 5.4 * t + rng.uniform(0, 1))
+        bend += wobble * np.clip((t - 0.2) / 0.2, 0, 1) * np.sign(np.sin(2 * np.pi * 6 * t))
     if scoop:
-        bend -= scoop * np.exp(-t / 0.03)
-    turns = np.cumsum(f * 2 ** (bend / 1200)) / RATE + rng.uniform()
-    at = ((turns % 1) * 2048).astype(int)
-    top = max(1, min(48, int(15000 / f)))
-    if np.isscalar(bright):
-        return table(wave, bright, top)[at]
-    steps = [1.2, 2.5, 5, 10, 20]
-    where = np.interp(bright, steps, range(5))
-    out = np.zeros(n)
-    for i, b in enumerate(steps):
-        share = np.clip(1 - np.abs(where - i), 0, 1)
-        if share.any():
-            out += share * table(wave, b, top)[at]
-    return out
+        bend -= scoop * np.exp(-t / 0.02)
+    f = 440 * 2 ** ((note - 69 + bend / 100) / 12)
+    turns = np.cumsum(f) / RATE + rng.uniform()
+    return table(wave, max(1, min(60, int(16000 / np.max(f)))))[((turns % 1) * 2048).astype(int)]
 
 
 def shape(secs, attack, release, sustain=1.0, fall=0.12, swell=0.0):
     n = int((secs + release) * RATE)
     t = np.arange(n) / RATE
-    env = np.clip(t / attack, 0, 1) * (sustain + (1 - sustain) * np.exp(-t / fall))
+    env = np.clip((t + 0.004) / attack, 0, 1) * (sustain + (1 - sustain) * np.exp(-t / fall))
     env *= 1 + swell * np.clip(t / secs, 0, 1) ** 2
-    return env * np.clip((secs + release - t) / release, 0, 1) ** 1.5
+    env *= np.clip((secs + release - t) / release, 0, 1)
+    # Sixteen steps of loudness, fifty times a second, with the corners just softened enough not to click.
+    env = np.round(env[(t * 50).astype(int) * (RATE // 50)] * 15) / 15
+    return fftconvolve(env, np.ones(90) / 90)[:n]
 
 
-def brass(note, secs, force=1.0, wave='saw'):
-    """Bites, settles, and swells when it is held, and its brightness follows its loudness."""
+def spread(sound, pan):
+    return sound[:, None] * [np.sqrt((1 - pan) / 2) * 1.2, np.sqrt((1 + pan) / 2) * 1.2]
+
+
+def brass(note, secs, force=1.0, wave='horn'):
     long = secs > 0.45
-    env = shape(secs, 0.022, 0.09, 0.72 if long else 0.85, 0.1, 0.45 if long else 0)
-    bright = np.clip(1.5 + 9 * force * env ** 1.3, 1.2, 20)
-    out = np.zeros((len(env), 2))
-    for cents, pan in ((-6, -0.5), (0, 0.1), (7, 0.5)):
-        one = tone(note, len(env), wave, bright, 9 if long else 0, 45, cents) * env
-        out += one[:, None] * [np.sqrt((1 - pan) / 2), np.sqrt((1 + pan) / 2)]
-    return out / 1.7
+    env = shape(secs, 0.017, 0.06, 0.7 if long else 0.85, 0.09, 0.45 if long else 0)
+    return sum(spread(tone(note, len(env), wave, 11 if long else 0, 60, cents) * env, pan) for cents, pan in ((-5, -0.6), (6, 0.6))) / 1.4
 
 
-def strings(note, secs, tremolo=False, bright=9.0):
-    env = shape(secs, 0.05 if secs > 0.3 else 0.012, 0.12 if secs > 0.3 else 0.05)
+def strings(note, secs, tremolo=False):
+    env = shape(secs, 0.01, 0.04, 0.8)
     if tremolo:
-        env = env * (0.72 + 0.28 * np.sign(np.sin(2 * np.pi * 13 * np.arange(len(env)) / RATE)))
-    out = np.zeros((len(env), 2))
-    for cents, pan in ((-13, -0.9), (-5, 0.6), (4, -0.4), (12, 0.9)):
-        one = tone(note, len(env), 'saw', bright, 0, 0, cents + rng.uniform(-2, 2)) * env
-        out += one[:, None] * [np.sqrt((1 - pan) / 2), np.sqrt((1 + pan) / 2)]
-    return out / 2
+        env = env * (0.65 + 0.35 * np.sign(np.sin(2 * np.pi * 15 * np.arange(len(env)) / RATE)))
+    return spread(tone(note, len(env), 'thin') * env, rng.choice([-0.7, 0.7]))
 
 
-def reed(note, secs, wave='square'):
-    env = shape(secs, 0.006, 0.03)
-    return np.repeat((tone(note, len(env), wave, 6) * env)[:, None], 2, 1) * [0.6, 0.8]
+def ripple(notes, secs):
+    """A chord on one voice: its notes take turns, fifty times a second."""
+    env = shape(secs, 0.02, 0.1, 0.8, 0.2, 0.5)
+    turn = (np.arange(len(env)) / RATE * 50).astype(int) % len(notes)
+    return spread(tone(np.array(notes, float)[turn], len(env), 'horn') * env, 0)
+
+
+def reed(note, secs, wave='round'):
+    env = shape(secs, 0.006, 0.02)
+    return spread(tone(note, len(env), wave) * env, 0.3)
+
+
+def low(note, secs):
+    env = np.clip(np.minimum(np.arange(n := int((secs + 0.02) * RATE)) / 200, (n - np.arange(n)) / 600), 0, 1)  # the triangle knows only on and off
+    return spread(tone(note, n, 'triangle') * env, 0)
 
 
 def timpani(note, force=1.0):
-    t = np.arange(int(1.1 * RATE)) / RATE
-    f = 440 * 2 ** ((note - 69) / 12)
-    out = sum(a * np.sin(2 * np.pi * f * r * (t + 0.0012 * (1 - np.exp(-t / 0.03)))) * np.exp(-t * d)
-              for r, a, d in ((1, 1, 4), (1.5, 0.75, 5), (1.98, 0.7, 5), (2.44, 0.5, 6), (3.9, 0.5, 9), (5.1, 0.4, 13)))
-    out = np.tanh(2.2 * force * out) + 0.5 * rng.uniform(-1, 1, len(t)) * np.exp(-t * 90)
-    return np.repeat(out[:, None], 2, 1) * [0.8, 0.6]
+    """A triangle that falls in pitch, with a knock of noise: the console's kettledrum."""
+    t = np.arange(int(0.55 * RATE)) / RATE
+    drop = note + 14 * np.exp(-t / 0.035)
+    out = tone(drop, len(t), 'triangle') * np.exp(-t * 6) + 0.55 * tone(drop + 12, len(t), 'round') * np.exp(-t * 11) + 0.9 * crunch(len(t), 9) * np.exp(-t * 45)
+    return spread(out * force, -0.2)
 
 
-def crunch(n, hold):  # console noise: every random value is held for a few samples
-    return np.repeat(rng.uniform(-1, 1, n // hold + 1), hold)[:n]
+def crunch(n, hold):
+    """Noise from a shift register, like the console's: only high or low, each value held for a few samples."""
+    return np.repeat(rng.choice([-1.0, 1.0], n // hold + 1), hold)[:n]
 
 
-def cymbal(secs=2.8, force=1.0):
+def cymbal(secs=2.2, force=1.0):
     n = int(secs * RATE)
     t = np.arange(n) / RATE
-    ring = sum(np.sign(np.sin(2 * np.pi * f * t + i)) for i, f in enumerate((2110, 3047, 3989, 5153, 6421, 7919))) / 6
-    out = np.stack([crunch(n, 2) * 0.8 + ring * 0.5, crunch(n, 2) * 0.8 + ring * 0.5], 1)
-    out = sosfilt(butter(2, 2600, 'high', fs=RATE, output='sos'), out, axis=0)
-    return out * (np.exp(-t * 2.1) * 0.6 + np.exp(-t * 14))[:, None] * force
+    env = np.round((np.exp(-t * 2.4) * 0.65 + np.exp(-t * 14) * 0.35) * 15) / 15
+    out = np.stack([crunch(n, 3), crunch(n, 3)], 1)
+    return sosfilt(butter(1, 1500, 'high', fs=RATE, output='sos'), out, axis=0) * env[:, None] * force
 
 
 def snare(force=1.0):
-    n = int(0.16 * RATE)
+    n = int(0.12 * RATE)
     t = np.arange(n) / RATE
-    out = crunch(n, 3) * np.exp(-t * 26) + 0.5 * np.sin(2 * np.pi * 195 * t) * np.exp(-t * 30)
-    return np.repeat(out[:, None], 2, 1) * force
+    return spread(crunch(n, 5) * np.round(np.exp(-t * 30) * 15) / 15 * force, 0.1)
 
 
 # ---------- The seats ----------
@@ -197,15 +249,18 @@ class Hall:
         part += sound[:len(part)] * loud
 
     def mix(self):
-        n = int(2.6 * RATE)
-        t = np.arange(n) / RATE
-        echo = rng.normal(size=(n, 2)) * np.exp(-t * 3.1)[:, None] * np.clip(t / 0.02, 0, 1)[:, None]
-        echo = sosfilt(butter(1, [260, 5200], 'band', fs=RATE, output='sos'), echo, axis=0)
-        echo = np.concatenate([np.zeros((int(0.018 * RATE), 2)), echo / np.sqrt((echo ** 2).sum(0))])
+        """The groups together, two echoes a console would play on a spare voice, and a little of a big hall."""
         dry = sum(s * 10 ** (SEATS[k][0] / 20) for k, s in self.stems.items())
         wet = sum(s * 10 ** (SEATS[k][0] / 20) * SEATS[k][1] for k, s in self.stems.items())
-        out = dry + fftconvolve(wet, echo, axes=0)[:len(dry)] * 1.6
-        return out
+        out = dry.copy()
+        for beats, loud in ((0.75, 0.55), (1.5, 0.28)):
+            late = int(beats * EIGHTH * RATE)
+            out[late:] += wet[:-late, ::-1] * loud
+        n = int(1.8 * RATE)
+        t = np.arange(n) / RATE
+        room = rng.normal(size=(n, 2)) * np.exp(-t * 4)[:, None]
+        room = sosfilt(butter(1, [300, 4500], 'band', fs=RATE, output='sos'), room, axis=0)
+        return out + fftconvolve(wet, room / np.sqrt((room ** 2).sum(0)), axes=0)[:len(dry)] * 0.3
 
 
 def notes_of(text):
@@ -228,26 +283,26 @@ def play_bar(hall, start, kind, name, tune, full, bar, bars, nxt):
         hall.add('tune', t, brass(note - 12, secs, full), 0.75 * accent)
         if full > 0.7:
             under = max(n for n in tones(name, 40, note - 3))
-            hall.add('horns', t, brass(under, secs, full, 'pulse'), 0.9)
+            hall.add('horns', t, brass(under, secs, full, 'round'), 0.9)
         if full > 0.85:
-            hall.add('horns', t, brass(note + 12, secs, full, 'pulse'), 0.32)
+            hall.add('horns', t, brass(note + 12, secs, full, 'thin'), 0.4)
     # Trombones hold the harmony, and swell into the next bar.
     if kind != 'intro' or bar > 7:
-        for n in tones(name, 52, 63):
-            hall.add('chords', start, brass(n, 8.6 * e, 0.5 * full), 0.5 + 0.5 * full)
+        hall.add('chords', start, ripple(tones(name, 57, 68), 8.6 * e), 1)
+        for n in tones(name, 50, 61)[:2]:
+            hall.add('chords', start, brass(n, 8.6 * e, full, 'round'), 0.3 + 0.5 * full)
     # The horses: long, short, medium on every beat.
     for beat in range(0 if kind == 'intro' and bar < 4 else 3):
         for k, (at, length) in enumerate(((0, 1.1), (1.5, 0.35), (2, 0.7))):
             t, n = start + (beat * 3 + at) * e, root + [0, 7, 12][(beat + k) % 3 if beat else k]
-            hall.add('gallop', t, strings(n + 12, length * e, bright=7), 1.1 if k == 0 else 0.75)
-            hall.add('gallop', t, reed(n + 24, length * e, 'pulse'), 0.35)
+            hall.add('gallop', t, strings(n + 12, length * e), 1.1 if k == 0 else 0.75)
+            hall.add('gallop', t, reed(n + 24, length * e, 'horn'), 0.35)
             if full > 0.6:
                 hall.add('snare', t, snare(), [1, 0.5, 0.75][k] * (full - 0.35))
     for at, length in ((0, 5.4), (6, 2.6)):
         t, secs = start + at * e, length * e
-        for n, w, loud in ((root - 12, 'saw', 0.5), (root, 'saw', 0.8), (root, 'triangle', 0.7)):
-            env = shape(secs, 0.02, 0.08, 0.8)
-            hall.add('bass', t, np.repeat((tone(n, len(env), w, 6) * env)[:, None], 2, 1) * 0.7, loud * (0.6 + 0.4 * full))
+        hall.add('bass', t, low(root, secs), 0.6 + 0.4 * full)
+        hall.add('bass', t, reed(root, secs, 'buzz'), 0.45 * full)
     # Violins: a shimmering chord, then a rush up into the next bar.
     high = tones(name, 74, 90)
     if full > 0.5:
@@ -256,33 +311,33 @@ def play_bar(hall, start, kind, name, tune, full, bar, bars, nxt):
     top = near(nxt, 83)
     rush = [n for n in range(top - 24, top) if n % 12 in {c % 12 for c in SCALE[grand or nxt in ('B', 'E')]}][-12:]
     for i, n in enumerate(rush):
-        hall.add('violins', start + (6 + i * 0.25) * e, strings(n, 0.27 * e, bright=12), 0.45 + 0.5 * i / 12)
-    hall.add('violins', start, strings(near(name, 83), 0.8 * e, bright=12), 0.8)
+        hall.add('violins', start + (6 + i * 0.25) * e, strings(n, 0.27 * e), 0.45 + 0.5 * i / 12)
+    hall.add('violins', start, strings(near(name, 83), 0.8 * e), 0.8)
     # Flutes and clarinets: long trills.
     base = min((n for n in tones(name, 86, 92)), key=lambda n: abs(n - 90))
     above = base + (1 if name in ('Bm', 'D', 'F#m', 'Em', 'F#') else 2)
-    count = 16 if last or kind in ('intro', 'calm') else 11
+    count = 16 if last or kind == 'intro' else 11
     for i in range(count):
         hall.add('trill', start + (3 + i * 0.36) * e, reed(above if i % 2 else base, 0.36 * e), 0.7 + 0.3 * i / count)
     # Drums.
-    low = near(name, 43)
-    hall.add('timpani', start, timpani(low, 1), 0.6 + 0.4 * full)
+    drum = near(name, 43)
+    hall.add('timpani', start, timpani(drum, 1), 0.6 + 0.4 * full)
     if full > 0.5:
-        hall.add('timpani', start + 6 * e, timpani(low - 5 if low > 43 else low, 0.8), 0.45)
+        hall.add('timpani', start + 6 * e, timpani(drum - 5 if drum > 43 else drum, 0.8), 0.45)
         if grand:
             for at in (1.5, 2, 3):
-                hall.add('timpani', start + at * e, timpani(low, 0.8), 0.5)
+                hall.add('timpani', start + at * e, timpani(drum, 0.8), 0.5)
     if last:  # a roll into the next part
         for i in range(24):
             t = start + (3 + i / 4) * e
-            hall.add('timpani', t, timpani(low, 0.7), 0.12 + 0.5 * (i / 24) ** 1.5)
+            hall.add('timpani', t, timpani(drum, 0.7), 0.12 + 0.5 * (i / 24) ** 1.5)
             hall.add('snare', t, snare(), 0.12 + 0.7 * (i / 24) ** 1.5)
         n = int(6 * e * RATE)
         rise = cymbal(6 * e, 1)[::-1]
         hall.add('cymbals', start + 3 * e, rise[:n], 0.5)
     if bar == 0 and kind != 'intro':
         hall.add('cymbals', start, cymbal(), 1)
-    elif (grand and bar % 2 == 0) or (kind in ('ride', 'storm') and bar == 4 and full > 0.6) or (kind == 'intro' and bar == 8):
+    elif (grand and bar % 2 == 0) or (kind in ('storm', 'cry') and bar == 5) or (kind == 'intro' and bar == 8):
         hall.add('cymbals', start, cymbal(2.2), 0.7)
 
 

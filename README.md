@@ -1,8 +1,8 @@
 # HSM Invaders
 
-A browser arcade shooter set in a data centre. You are a u.trust rack appliance firing blue diamonds. The invaders are a mix of nShield and Luna appliances. nShields throw smart cards, and Lunas drop keys aimed at you. A Marvell PCIe card glides past in every regular wave.
+A browser arcade shooter set in a data centre. You are a u.trust rack appliance firing blue diamonds. The invaders are a mix of nShield and Luna appliances. nShields throw smart cards, and Lunas drop keys aimed at you, half as often. A Marvell PCIe card glides past in every regular wave.
 
-It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser to play. **How to play** on the start page introduces the invaders, their projectiles, the bonuses and your two powers.
+It is plain HTML, CSS and JavaScript with no build step. Open `index.html` in a browser to play. **How to play** on the start page has two pages: moving, the invaders and their projectiles, with the size of the chip blasts on each level, then the bonuses and your two powers. A press turns the page, and the next one returns to the start page.
 
 ## Controls
 
@@ -31,8 +31,8 @@ The game picks its layout from the device. Desktops play on a wide field with si
 - An nShield takes 1 hit and pays 50 points. A Luna takes 2 hits and pays 100. Shooting a unit while it dives scores double.
 - Destroying units charges Zeroize, which clears every projectile, destroys every unit on screen and damages a full rack.
 - The Utimaco Marketing Distortion Field is a force field you turn on and off. It destroys every projectile and diving unit that touches it. Full power lasts 8 seconds, and it recharges in 18 seconds while off.
-- Pickups: Multi-tenant (triple shot), High TPS (rapid fire), PQC shield (absorbs one hit) and Spare cHSMs (gives back up to 3 lost ones, never above 31).
-- In every wave but the full racks, a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. It takes 3 hits and pays 1,000 points. It takes about 7 seconds to cross on any screen, and comes back until you shoot it down. The wave doesn't end before that. It bursts into many small pieces when it goes.
+- Bonuses, each in its own color: Multi-tenant (triple shot), 5K TPS (rapid fire), 40K TPS (fires nonstop for 5 seconds), FIPS (for 5 seconds a blue laser destroys everything it touches, projectiles too), SDK (for 10 seconds every bonus flies straight to you), Compact (the u.trust is half as wide for 10 seconds, so it is harder to hit), Simulator (flares rise, draw in every key on screen and destroy it), PQC shield (absorbs one hit) and Upgrade cHSMs (gives back up to 3 lost ones, never above 31). The name of a bonus flashes in a pill of its color when you catch it.
+- In every wave but the full racks, a Marvell PCIe card glides past above the fleet, from right to left, dropping chips. It first comes at a random moment between a third of the fleet gone and the last unit. Its chips flash and blow up somewhere in the lower half of the field. The blast reaches 1, 2 or 3 chip sizes on phones and 2, 3 or 4 on larger screens, for Easy, Medium and Hard, and costs as much as any other hit. The card takes 3 hits and pays 1,000 points. It takes about 7 seconds to cross on any screen, and comes back until you shoot it down. The wave doesn't end before that. It bursts into many small pieces when it goes.
 - Every fifth wave is a full rack. Its units go dark as you damage it, and beating it restores a cHSM.
 
 The nShields, Lunas and the Marvell card keep an eye on you: their eyes and eyebrows turn to where you are.

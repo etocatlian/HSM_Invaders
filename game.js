@@ -1490,9 +1490,9 @@ const GUIDE = {
 // The tour has two pages: moving and the enemies, then bonuses and powers. Phones stack the parts of a page,
 // wide screens put them in two columns. Each part gives its heading, its first row and the distance between rows.
 // On the first page the blasts keep the size they have in the game, so h leaves them out.
-const GUIDE_TALL = { h: 552, title: 48, move: [92, 133, 55], shoot: [258, 307, 78] };
-const GUIDE_TALL_2 = { h: 690, title: 30, catch: [84, 124, 44], use: [526, 568, 50], foot: 672 };
-const GUIDE_WIDE = { h: 600, title: 46, move: [104, 154, 80], shoot: [104, 154, 80], use: [112, 166, 66], catch: [112, 154, 44.5], foot: 576 };
+const GUIDE_TALL = { h: 504, move: [44, 87, 55], shoot: [208, 259, 78] };
+const GUIDE_TALL_2 = { h: 652, catch: [38, 80, 46], use: [498, 542, 52], foot: 640 };
+const GUIDE_WIDE = { h: 600, move: [48, 104, 92], shoot: [48, 104, 92], use: [48, 106, 76], catch: [48, 102, 51], foot: 578 };
 
 function drawMoveIcon(c) {
   drawUtrust(c, 0, 0, { ...state.player, w: WIDE }); // as wide as the HSMs below it, also with Compact on in a waiting run
@@ -1530,8 +1530,8 @@ function drawGuide(c, t, page) {
   c.save();
   c.scale(z, z);
   const apart = clamp(mid - 400, 0, 30); // wider screens keep the two columns further apart
-  // The bigger blasts of large screens push their labels to the right, so there the first page moves left to stay centered.
-  const nudge = page === 1 && layout !== LAYOUTS.phone ? (tall ? 9 : 4) : 0;
+  // Neither page is as wide as its columns, so a small shift puts what is seen in the middle.
+  const nudge = page === 1 ? (layout === LAYOUTS.phone ? 0 : tall ? 9 : 4) : tall ? -2.5 : -18;
   const left = mid - nudge - (tall ? 190 : 395 + apart), right = tall ? left : mid - nudge + 5 + apart, half = 190;
 
   const write = (text, x, y, size, weight = 800, color = '#10202c', align = 'left') => {
@@ -1548,8 +1548,6 @@ function drawGuide(c, t, page) {
   };
   const fade = (start, paint) => from(start, 0.35, k => { c.globalAlpha = k; paint(); });
   const heading = (start, text, x, y, color) => fade(start, () => write(text, x + half, y * spread, 25, 800, color, 'center'));
-
-  write('How to play', mid, g.title * spread, tall ? 34 : 44, 800, '#10202c', 'center');
 
   const row = (start, x, y, icon, name, what) => {
     from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c, t); });

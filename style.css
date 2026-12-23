@@ -294,8 +294,6 @@ body:not(.phone) main:has(#panel:is(.title, .over):not([hidden])) #powers { disp
 }
 @media (max-height: 720px) {
   .phone #panel, .phone #panel.solid { padding-top: 0; }
-  .phone #panel.title #keys { display: none; } /* How to play covers it */
-  .phone #panel.title small { margin-top: auto; }
   .phone #panel.solid { background: rgb(220 235 243 / .85); }
   .phone #text { font-size: 16px; }
 }

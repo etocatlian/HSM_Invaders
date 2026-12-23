@@ -1914,9 +1914,10 @@ function showPanel(title, text, action, solid) {
   $('title').textContent = title;
   $('text').textContent = text;
   $('play').textContent = action;
-  $('keys').textContent = touchFirst
-    ? 'Drag to move and fire. Tap the buttons for the Distortion Field and Zeroize.'
-    : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
+  $('keys').textContent = state.mode === 'title'
+    ? 'Use the u.trust GP HSM to remove as many competitors as possible from the data center.'
+    : touchFirst ? 'Drag to move and fire. Tap the buttons for the Distortion Field and Zeroize.'
+      : 'Arrow keys or mouse to move, Space or click to fire, F for the Distortion Field, Z to zeroize, P to pause.';
   $('panel').classList.toggle('solid', solid);
   $('levels').hidden = state.mode !== 'title';
   $('scores').hidden = !scoresOpen();

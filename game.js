@@ -1583,7 +1583,7 @@ function drawGuide(c, t, page) {
     from(start, 0.4, k => { c.translate(x + 30, y); c.scale(k * 0.9, k * 0.9); icon(c, t); });
     fade(start + 0.25, () => { write(name, x + 66, y - 10, 18); write(what, x + 66, y + 11, 15, 500, '#3b5261'); });
   };
-  const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.35, x, at(part[1] + i * part[2]), ...item));
+  const rows = (start, part, x, list) => list.forEach((item, i) => row(start + i * 0.25, x, at(part[1] + i * part[2]), ...item));
   if (page === 1) {
     heading(0.1, 'Move', left + 158, g.move[0]);
     GUIDE.move.forEach(([icon, name, notes], i) => { // laid out like the HSMs below
@@ -1593,8 +1593,8 @@ function drawGuide(c, t, page) {
     });
     heading(1, 'Shoot', right + 158, g.shoot[0]);
     GUIDE.shoot.forEach((who, i) => {
-      const start = 1.2 + i * 0.9, y = at(g.shoot[1] + i * g.shoot[2]), tx = right + 158;
-      from(start, 0.9, k => {
+      const start = 1.2 + i * 0.95, y = at(g.shoot[1] + i * g.shoot[2]), tx = right + 158;
+      from(start, 0.6, k => {
         const x = right + 72 + (1 - k) * (W / z - right + 60);
         if (k < 0.98) for (let n = 1; n < 6; n++) {
           c.globalAlpha = 0.35 - n * 0.055;
@@ -1605,10 +1605,10 @@ function drawGuide(c, t, page) {
         if (who.maker === 'marvell') drawMarvell(c, { x: 0, y: 0, hp: MARVELL.hits, t: t + i, awake: true });
         else drawEnemy(c, { x: 0, y: 0, maker: who.maker, hp: MAKERS[who.maker].hits, t: t + i, flash: 0, scale: 1.2, awake: true });
       });
-      fade(start + 0.8, () => write(who.name, tx, y - 18, 22));
-      fade(start + 1, () => write(who.facts, tx, y + 2, 16, 600));
-      fade(start + 1.15, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
-      from(start + 1.15, 0.45, k => { // what it throws
+      fade(start + 0.4, () => write(who.name, tx, y - 18, 22));
+      fade(start + 0.55, () => write(who.facts, tx, y + 2, 16, 600));
+      fade(start + 0.7, () => write(who.note, tx, y + 20, 15, 500, '#3b5261'));
+      from(start + 0.7, 0.4, k => { // what it throws
         c.globalAlpha = k;
         c.translate(right + (tall ? 353 : 348), y - (1 - k) * 60);
         c.scale(1.45, 1.45);
@@ -1620,11 +1620,11 @@ function drawGuide(c, t, page) {
     // They start where the HSMs do, right below the Marvell, which drops the chips.
     const below = blasts / z, big = below / 2, x = right + 9.6 + big, y = at(last) + 42 + big;
     const lx = Math.max(right + 158, x + big + 16); // in line with the names of the HSMs, where there is room
-    fade(4, () => { // the tops of the letters are level with the top of the circles
+    fade(4.05, () => { // the tops of the letters are level with the top of the circles
       c.font = '800 18px Saira, sans-serif'; c.textBaseline = 'middle';
       write('Chip blast radius', lx, y - big + c.measureText('C').actualBoundingBoxAscent, 18, 800, '#c23c00');
     });
-    for (let i = levels.length - 1; i >= 0; i--) fade(4.4 + i * 0.3, () => {
+    for (let i = levels.length - 1; i >= 0; i--) fade(4.25 + (levels.length - 1 - i) * 0.25, () => {
       const r = actual * boomReach(levels[i]) / z, turn = [0.8, 0.27, -0.34][i]; // where on its circle each line starts
       const px = x + r * Math.cos(turn), py = y + r * Math.sin(turn), ly = y + big * (0.71 - i * 0.52);
       disc(c, x, y, r, BOOM.shades[i]);
@@ -1634,7 +1634,7 @@ function drawGuide(c, t, page) {
       disc(c, px, py, 3, '#c23c00');
       write(`${levels[i][0].toUpperCase() + levels[i].slice(1)} - 1 hit = ${plural(LEVELS[levels[i]].cost, 'cHSM')}`, lx, ly, 16, 600);
     });
-    fade(4.4, () => {
+    fade(4.95, () => {
       c.translate(x, y);
       c.scale(actual / z, actual / z);
       for (const p of [-5, 0, 5]) { // a white edge, or its gold pins get lost on the orange
@@ -1644,10 +1644,12 @@ function drawGuide(c, t, page) {
       drawCard(c, { kind: 'chip', x: 0, y: 0 });
     });
   } else {
-    heading(0.1, 'Catch', right + 66, g.catch[0]);
-    rows(0.3, g.catch, right, GUIDE.catch.map(([kind, what]) => [() => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what]));
-    heading(2.2, 'Use', left + 66, g.use[0]);
-    rows(2.4, g.use, left, GUIDE.use);
+    // One part after the other: Catch is the upper one on tall screens, Use the left one on wide screens.
+    const lots = GUIDE.catch.length * 0.25, [first, second] = tall ? [0.1, lots + 0.5] : [1.2, 0.1];
+    heading(first, 'Catch', right + 66, g.catch[0]);
+    rows(first + 0.2, g.catch, right, GUIDE.catch.map(([kind, what]) => [() => drawPickup(c, { kind, x: 0, y: 0 }), PICKUPS[kind].label, what]));
+    heading(second, 'Use', left + 66, g.use[0]);
+    rows(second + 0.2, g.use, left, GUIDE.use);
   }
 
   for (const n of [1, 2]) diamond(c, mid + (n - 1.5) * 22, foot / z, 6, 6, n === page ? BLUE : '#a9c3d4'); // which page this is

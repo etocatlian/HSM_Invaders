@@ -1863,9 +1863,9 @@ function openGuide() {
   fit(true);
   turnGuide(1);
 }
-function turnGuide(page) {
+function turnGuide(page, seen) {
   state.page = page;
-  state.guide = calm ? 60 : 0; // with reduced motion the finished page shows at once
+  state.guide = calm || seen ? 60 : 0; // with reduced motion, or on the way back, the finished page shows at once
   $('live').textContent = (page === 1
     ? ['How to play, page 1 of 2.', ...GUIDE.move.map(([, name, what]) => `${name}: ${what.join(' ')}.`), ...GUIDE.shoot.map(w => `${w.name}: ${w.facts}. ${w.note}.`),
       'Chips flash, then explode. The harder the level, the bigger the blast.', `One hit costs ${Object.entries(LEVELS).map(([name, l]) => `${plural(l.cost, 'cHSM')} on ${name}`).join(', ')}.`, 'Press anywhere for the next page.']
@@ -1874,6 +1874,11 @@ function turnGuide(page) {
 }
 // A press on the first page opens the second, and a press on the second goes back to the home page.
 function pressGuide() { if (state.page === 1) turnGuide(2); else closeGuide(); }
+// The pages also turn like those of a book. A swipe past the first or the last one goes back to the home page.
+function swipeGuide(left) {
+  const page = state.page + (left ? 1 : -1);
+  if (page === 1 || page === 2) turnGuide(page, !left); else closeGuide();
+}
 function closeGuide() {
   $('live').textContent = '';
   showTitle();
@@ -2431,11 +2436,24 @@ $('top').addEventListener('click', () => {
 // A press that began before the scores were ready, or that only leaves the name box, doesn't count.
 let pressCounts = true;
 const page = document.querySelector('main');
-page.addEventListener('pointerdown', () => {
+let swipe = null, swiped = false;
+page.addEventListener('pointerdown', e => {
+  swiped = false;
+  if (e.isPrimary) swipe = state.mode === 'guide' ? { x: e.clientX, y: e.clientY } : null;
   pressCounts = !scoresOpen() || (document.activeElement?.id !== 'myName' && document.body.classList.contains('ready'));
 }, true);
+page.addEventListener('pointerup', e => {
+  if (!swipe || !e.isPrimary) return;
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  swipe = null;
+  if (state.mode !== 'guide' || Math.abs(dx) < 40 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+  swiped = true; // the click that may follow must not turn another page or land on the home page
+  swipeGuide(dx < 0);
+}, true);
+page.addEventListener('pointercancel', () => { swipe = null; }, true);
 page.addEventListener('click', e => {
-  if (state.mode === 'guide') { e.stopPropagation(); pressGuide(); }
+  if (swiped) { swiped = false; e.preventDefault(); e.stopPropagation(); }
+  else if (state.mode === 'guide') { e.stopPropagation(); pressGuide(); }
   else if (e.target.closest('.mine td:nth-child(2)')) $('myName').focus(); // anywhere on the name edits it
   else if (scoresOpen()) {
     e.stopPropagation();
